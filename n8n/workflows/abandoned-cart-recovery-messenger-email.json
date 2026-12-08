@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/abandoned-cart-recovery-messenger-email\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Abandoned Cart Recovery (Messenger + Email)\nConnect credentials on Shopify, Airtable, Facebook Messenger, OpenAI, and Gmail nodes.\nUpdate placeholder URLs/IDs (e.g. SHOPIFY_STORE_DOMAIN, AIRTABLE_BASE_ID, FB_PAGE_ID) before activating.",
+        "height": 120,
+        "width": 520
       }
     },
     {
@@ -22,142 +22,14 @@
       "type": "n8n-nodes-base.shopifyTrigger",
       "typeVersion": 1,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Fires on checkouts/create without a matching order. (needs: Shopify Admin API access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "7695858f-f141-7a66-46ac-31d01dfffcac",
-      "name": "Wait (Recovery Delay)",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1,
-      "position": [
-        364,
-        64
-      ],
-      "parameters": {},
-      "notes": "Pauses before the first nudge (default 1 hour).",
-      "notesInFlow": false
-    },
-    {
-      "id": "5872099c-1f31-8125-c83d-dcff474fb015",
-      "name": "Check Order Completed",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        672,
-        64
-      ],
-      "parameters": {},
-      "notes": "Confirms the cart wasn't completed while waiting. (needs: Shopify Admin API access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "b292ec6b-2620-d7e1-2951-caa7fee8a3d4",
-      "name": "Messenger Opt-in Check",
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
-      "position": [
-        979.9999999999999,
-        64
-      ],
-      "parameters": {},
-      "notes": "Checks whether this customer has an active Messenger opt-in. (needs: Airtable personal access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "f82f96a6-6760-156d-3659-4f463dce872a",
-      "name": "Send Messenger Nudge",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        979.9999999999999,
-        224
-      ],
-      "parameters": {},
-      "notes": "Sends a reminder if opted in and within the messaging window. (needs: Facebook Page access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "7a1d97a0-56d5-afd2-a695-4cb68d1c88ec",
-      "name": "Wait (Email Delay)",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Waits until the 24-hour mark before emailing.",
-      "notesInFlow": false
-    },
-    {
-      "id": "d9cf6463-5d19-ff1f-5a31-9925bfdbed8d",
-      "name": "Check Order Completed Again",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        364,
-        224
-      ],
-      "parameters": {},
-      "notes": "Re-confirms the cart is still unrecovered. (needs: Shopify Admin API access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "fad15d83-2848-8c59-84a9-e68b4a76db1e",
-      "name": "Generate Discount Code",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        56,
-        224
-      ],
-      "parameters": {},
-      "notes": "Creates a single-use discount code via the Shopify API. (needs: Shopify Admin API access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "bf5144e5-928f-0c94-ce49-b0c05f0587cb",
-      "name": "Draft Recovery Email",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        56,
-        384
-      ],
-      "parameters": {},
-      "notes": "Personalizes the follow-up email using the cart contents. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "d2b74e75-82c3-fcbe-fe83-97b9dd2c1caf",
-      "name": "Send Recovery Email",
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2,
-      "position": [
-        364,
-        384
-      ],
-      "parameters": {},
-      "notes": "Sends the follow-up email with the discount code. (needs: Gmail OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "13fe4c0a-3f4e-2480-eeb7-7757183b5e5c",
-      "name": "Log Recovery Attempt",
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
-      "position": [
-        672,
-        384
-      ],
-      "parameters": {},
-      "notes": "Records the attempt and outcome. (needs: Airtable personal access token)",
-      "notesInFlow": false
+      "parameters": {
+        "topic": "checkouts/create",
+        "authentication": "accessToken"
+      },
+      "notes": "Fires on checkouts/create. Connect Shopify Admin API access token."
     },
     {
       "id": "cfd77310-1405-59b6-818a-b2574ad4c8a9",
@@ -165,12 +37,30 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        979.9999999999999,
-        384
+        280,
+        80
       ],
-      "parameters": {},
-      "notes": "Blocks messaging to customers without valid opt-in/consent.",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.email || $json.customer?.email || $json.phone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Checks that customer contact info is present before starting recovery."
     },
     {
       "id": "1fa2544b-270e-f9ac-b55b-fbfd7ca58318",
@@ -178,12 +68,247 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        979.9999999999999,
-        544
+        520,
+        80
       ],
-      "parameters": {},
-      "notes": "Prevents re-targeting the same cart more than once.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst checkoutId = String(item.id || item.token || '');\nif (!checkoutId) {\n  return [];\n}\nconst staticData = this.getWorkflowStaticData('global');\nstaticData.seenCheckouts = staticData.seenCheckouts || {};\nif (staticData.seenCheckouts[checkoutId]) {\n  return [];\n}\nstaticData.seenCheckouts[checkoutId] = Date.now();\nreturn [{ json: { ...item, checkoutId } }];"
+      },
+      "notes": "Prevents processing the same checkout more than once in this workflow."
+    },
+    {
+      "id": "7695858f-f141-7a66-46ac-31d01dfffcac",
+      "name": "Wait (Recovery Delay)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        760,
+        80
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "hours"
+      },
+      "notes": "Waits 1 hour before checking order status and sending first nudge."
+    },
+    {
+      "id": "5872099c-1f31-8125-c83d-dcff474fb015",
+      "name": "Check Order Completed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        80
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://{{ $env.SHOPIFY_STORE_DOMAIN || 'your-store.myshopify.com' }}/admin/api/2025-01/orders.json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "shopifyAccessTokenApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "any"
+            },
+            {
+              "name": "email",
+              "value": "={{ $json.email || $json.customer?.email || '' }}"
+            }
+          ]
+        }
+      },
+      "notes": "Checks if an order was already completed by this customer."
+    },
+    {
+      "id": "b292ec6b-2620-d7e1-2951-caa7fee8a3d4",
+      "name": "Messenger Opt-in Check",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1240,
+        80
+      ],
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_OPTINS_TABLE || 'Messenger_OptIns' }}",
+          "mode": "id"
+        },
+        "filterByFormula": "={Email} = '{{ $('Frequency Cap').item.json.email || '' }}'"
+      },
+      "notes": "Looks up Messenger opt-in status and PSID from Airtable."
+    },
+    {
+      "id": "f82f96a6-6760-156d-3659-4f463dce872a",
+      "name": "Send Messenger Nudge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.FB_PAGE_ID || 'me' }}/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{ $env.FB_PAGE_ACCESS_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"recipient\": { \"id\": \"{{ $json.PSID || $json.psid || '' }}\" },\n  \"message\": {\n    \"text\": \"Hi {{ $('Frequency Cap').item.json.customer?.first_name || 'there' }}, you left items in your cart. Complete checkout here: {{ $('Frequency Cap').item.json.abandoned_checkout_url || '' }}\"\n  }\n}"
+      },
+      "notes": "Sends Messenger reminder when PSID and page token are available."
+    },
+    {
+      "id": "7a1d97a0-56d5-afd2-a695-4cb68d1c88ec",
+      "name": "Wait (Email Delay)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1720,
+        80
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 23,
+        "unit": "hours"
+      },
+      "notes": "Waits additional 23 hours (~24 hours total) before sending recovery email."
+    },
+    {
+      "id": "d9cf6463-5d19-ff1f-5a31-9925bfdbed8d",
+      "name": "Check Order Completed Again",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        40,
+        320
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://{{ $env.SHOPIFY_STORE_DOMAIN || 'your-store.myshopify.com' }}/admin/api/2025-01/orders.json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "shopifyAccessTokenApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "any"
+            },
+            {
+              "name": "email",
+              "value": "={{ $('Frequency Cap').item.json.email || $('Frequency Cap').item.json.customer?.email || '' }}"
+            }
+          ]
+        }
+      },
+      "notes": "Re-checks whether order was completed before issuing discount code."
+    },
+    {
+      "id": "fad15d83-2848-8c59-84a9-e68b4a76db1e",
+      "name": "Generate Discount Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const checkout = $('Frequency Cap').first().json;\nconst shortId = String(checkout.checkoutId || 'CART').replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase();\nconst discountCode = `COMEBACK10-${shortId}`;\nreturn [{\n  json: {\n    ...checkout,\n    discountCode,\n    discountPercent: 10\n  }\n}];"
+      },
+      "notes": "Generates a recovery discount code string for the email offer."
+    },
+    {
+      "id": "bf5144e5-928f-0c94-ce49-b0c05f0587cb",
+      "name": "Draft Recovery Email",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        520,
+        320
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "You write short, helpful abandoned cart recovery emails. Keep it concise, friendly, and clear."
+            },
+            {
+              "role": "user",
+              "content": "=Write a recovery email for {{ $json.customer?.first_name || 'customer' }} with discount code {{ $json.discountCode }} ({{ $json.discountPercent }}% off) and checkout URL {{ $json.abandoned_checkout_url || '' }}. Return plain text only."
+            }
+          ]
+        }
+      },
+      "notes": "Drafts personalized recovery email using OpenAI."
+    },
+    {
+      "id": "d2b74e75-82c3-fcbe-fe83-97b9dd2c1caf",
+      "name": "Send Recovery Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        760,
+        320
+      ],
+      "parameters": {
+        "sendTo": "={{ $('Generate Discount Code').item.json.email || $('Generate Discount Code').item.json.customer?.email || '' }}",
+        "subject": "=Complete your order & save {{ $('Generate Discount Code').item.json.discountPercent }}% (Code: {{ $('Generate Discount Code').item.json.discountCode }})",
+        "emailType": "text",
+        "message": "={{ $json.message?.content || $json.text || $json.output || 'Your cart is waiting! Use code ' + $('Generate Discount Code').item.json.discountCode + ' at checkout: ' + ($('Generate Discount Code').item.json.abandoned_checkout_url || '') }}"
+      },
+      "notes": "Sends the recovery email via Gmail."
+    },
+    {
+      "id": "13fe4c0a-3f4e-2480-eeb7-7757183b5e5c",
+      "name": "Log Recovery Attempt",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1000,
+        320
+      ],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_LOGS_TABLE || 'Recovery_Logs' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "CheckoutId": "={{ $('Generate Discount Code').item.json.checkoutId }}",
+            "Email": "={{ $('Generate Discount Code').item.json.email || $('Generate Discount Code').item.json.customer?.email || '' }}",
+            "DiscountCode": "={{ $('Generate Discount Code').item.json.discountCode }}",
+            "Status": "Sent"
+          }
+        }
+      },
+      "notes": "Logs completed recovery attempt to Airtable."
     },
     {
       "id": "fc565bfe-b2b7-8df9-3dc4-e372d48f266e",
@@ -191,16 +316,69 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        672,
-        544
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs failures in the recovery sequence. (needs: Airtable personal access token)",
-      "notesInFlow": false
+      "notes": "Triggers when an execution error occurs in this workflow."
+    },
+    {
+      "id": "9f6b4b8a-3b1e-4b77-9c1d-2a8e4c5d6e7f",
+      "name": "Log Workflow Error",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        300,
+        540
+      ],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_ERRORS_TABLE || 'Workflow_Errors' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "Abandoned Cart Recovery",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Records workflow errors into Airtable."
     }
   ],
   "connections": {
     "Checkout Abandoned Webhook": {
+      "main": [
+        [
+          {
+            "node": "Consent Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consent Guard": {
+      "main": [
+        [
+          {
+            "node": "Frequency Cap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Frequency Cap": {
       "main": [
         [
           {
@@ -310,33 +488,11 @@
         ]
       ]
     },
-    "Log Recovery Attempt": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Consent Guard",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Consent Guard": {
-      "main": [
-        [
-          {
-            "node": "Frequency Cap",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Frequency Cap": {
-      "main": [
-        [
-          {
-            "node": "Error Handler",
+            "node": "Log Workflow Error",
             "type": "main",
             "index": 0
           }

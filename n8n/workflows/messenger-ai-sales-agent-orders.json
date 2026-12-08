@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/messenger-ai-sales-agent-orders\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Messenger AI Sales Agent with Order Capture\\nConnect credentials on Airtable, OpenAI, Telegram, and Slack nodes.\\nUpdate AIRTABLE_BASE_ID, FB_PAGE_ACCESS_TOKEN, TELEGRAM_CHAT_ID, and SLACK_WEBHOOK_URL before activating.",
+        "height": 120,
+        "width": 560
       }
     },
     {
@@ -22,12 +22,16 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Receives Messenger events.",
-      "notesInFlow": false
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "messenger-ai-sales-agent",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "notes": "Receives incoming Messenger webhook events."
     },
     {
       "id": "8e1a4d66-e3f0-6405-e3b0-f3e7ed859587",
@@ -35,142 +39,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Validates the Meta webhook signature.",
-      "notesInFlow": false
-    },
-    {
-      "id": "0d25697a-bea7-7b24-62aa-ec39745a4697",
-      "name": "Load Conversation State",
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
-      "position": [
-        672,
-        64
-      ],
-      "parameters": {},
-      "notes": "Fetches this PSID's conversation so far. (needs: Airtable personal access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "1f16f016-4e3a-ea64-5a8a-40736191ab44",
-      "name": "Load Product Catalog",
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
-      "position": [
-        979.9999999999999,
-        64
-      ],
-      "parameters": {},
-      "notes": "Pulls current products, prices, and stock. (needs: Airtable personal access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "a72cb0e0-c13b-2f79-342b-fbf63c0b2e08",
-      "name": "AI Sales Agent",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        979.9999999999999,
-        224
-      ],
-      "parameters": {},
-      "notes": "Answers questions and drives toward a confirmed order. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "f55a1d62-222c-fd63-6452-75a49b489dc0",
-      "name": "Detect Order Intent",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Branches when the agent detects a confirmed order.",
-      "notesInFlow": false
-    },
-    {
-      "id": "61afe9ee-b480-fb76-399a-d56960d88281",
-      "name": "Extract Order Fields",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        364,
-        224
-      ],
-      "parameters": {},
-      "notes": "Structures the confirmed order into JSON. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "eb6b11e5-a52e-8aa7-42f9-6c17bcc15469",
-      "name": "Validate Stock",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        56,
-        224
-      ],
-      "parameters": {},
-      "notes": "Checks quantities against the catalog snapshot.",
-      "notesInFlow": false
-    },
-    {
-      "id": "28fc06a5-e2f6-42a6-dbcb-1fddca98e89c",
-      "name": "Create Order Record",
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
-      "position": [
-        56,
-        384
-      ],
-      "parameters": {},
-      "notes": "Writes the order to the Orders table. (needs: Airtable personal access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "025eef7f-c5ba-4a2d-be39-101339be17a0",
-      "name": "Update Conversation State",
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
-      "position": [
-        364,
-        384
-      ],
-      "parameters": {},
-      "notes": "Saves the updated conversation history. (needs: Airtable personal access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "96053b88-3585-43c5-2fd0-5c46af624f9b",
-      "name": "Send Reply",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        672,
-        384
-      ],
-      "parameters": {},
-      "notes": "Sends the agent's reply back to Messenger. (needs: Facebook Page access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "35c89b2f-0c39-2441-b1cd-3815416adbb1",
-      "name": "Notify Team",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        979.9999999999999,
-        384
-      ],
-      "parameters": {},
-      "notes": "Alerts the team when a new order is captured. (needs: Telegram bot token)",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst payload = raw.body || raw;\nconst entry = payload.entry?.[0] || {};\nconst messaging = entry.messaging?.[0] || {};\nconst senderId = String(messaging.sender?.id || '');\nconst messageText = String(messaging.message?.text || '');\nconst isEcho = Boolean(messaging.message?.is_echo);\n\nreturn [{\n  json: {\n    psid: senderId,\n    messageText,\n    isEcho,\n    timestamp: messaging.timestamp || Date.now()\n  }\n}];"
+      },
+      "notes": "Normalizes Messenger message event payload."
     },
     {
       "id": "eb13f189-affd-1300-574c-e276f91a9447",
@@ -178,12 +53,88 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        979.9999999999999,
-        544
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Caps AI calls per PSID per hour.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nif (!item.psid || !item.messageText || item.isEcho) {\n  return [];\n}\n\nconst now = Date.now();\nconst oneHourMs = 3600000;\nconst maxPerHour = 20;\nconst staticData = this.getWorkflowStaticData('global');\nstaticData.psidHits = staticData.psidHits || {};\n\nconst recent = (staticData.psidHits[item.psid] || []).filter((ts) => now - ts < oneHourMs);\nif (recent.length >= maxPerHour) {\n  return [];\n}\n\nrecent.push(now);\nstaticData.psidHits[item.psid] = recent;\nreturn [{ json: item }];"
+      },
+      "notes": "Caps AI calls per PSID per hour and filters non-user messages."
+    },
+    {
+      "id": "0d25697a-bea7-7b24-62aa-ec39745a4697",
+      "name": "Load Conversation State",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        700,
+        80
+      ],
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_CONVERSATIONS_TABLE || 'Conversations' }}",
+          "mode": "id"
+        },
+        "filterByFormula": "={PSID} = '{{ $json.psid }}'"
+      },
+      "notes": "Loads existing conversation state by PSID from Airtable."
+    },
+    {
+      "id": "1f16f016-4e3a-ea64-5a8a-40736191ab44",
+      "name": "Load Product Catalog",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        920,
+        80
+      ],
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_PRODUCTS_TABLE || 'Products' }}",
+          "mode": "id"
+        }
+      },
+      "notes": "Loads product catalog items, prices, and stock levels."
+    },
+    {
+      "id": "a72cb0e0-c13b-2f79-342b-fbf63c0b2e08",
+      "name": "AI Sales Agent",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        1140,
+        80
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "You are a helpful Messenger sales agent. Answer product questions clearly using the provided catalog, guide buyers toward placing an order, and set orderConfirmed=true ONLY when the buyer explicitly confirms product, quantity, and order details."
+            },
+            {
+              "role": "user",
+              "content": "=Latest Message: {{ $('Rate Limit Guard').item.json.messageText }}\\nPrior State: {{ JSON.stringify($('Load Conversation State').all().map((i) => i.json)) }}\\nCatalog: {{ JSON.stringify($input.all().map((i) => i.json)) }}"
+            }
+          ]
+        }
+      },
+      "notes": "Handles sales conversation and order confirmation."
     },
     {
       "id": "213d51e6-eacc-910e-261c-4dd25ccd49ad",
@@ -191,25 +142,229 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        672,
-        544
+        1360,
+        80
       ],
-      "parameters": {},
-      "notes": "Flags conversations the agent should hand off to a human.",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.message?.content || $json.text || '' }}",
+              "rightValue": "human",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        }
+      },
+      "notes": "Checks whether human handoff/escalation is needed."
     },
     {
       "id": "1b4ba7a9-4f3b-6816-ec81-12571bffc527",
       "name": "Escalation Alert",
-      "type": "n8n-nodes-base.slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"⚠️ Messenger Escalation Needed | PSID: {{ $('Rate Limit Guard').item.json.psid }} | Message: {{ $('Rate Limit Guard').item.json.messageText }}\"}"
+      },
+      "notes": "Alerts human support on Slack when escalation is triggered."
+    },
+    {
+      "id": "f55a1d62-222c-fd63-6452-75a49b489dc0",
+      "name": "Detect Order Intent",
+      "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        364,
-        544
+        40,
+        320
       ],
-      "parameters": {},
-      "notes": "Pings a human when escalation is needed. (needs: Slack webhook)",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('AI Sales Agent').item.json.message?.content || $('AI Sales Agent').item.json.text || '' }}",
+              "rightValue": "confirm",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        }
+      },
+      "notes": "Checks whether the buyer confirmed an order."
+    },
+    {
+      "id": "61afe9ee-b480-fb76-399a-d56960d88281",
+      "name": "Extract Order Fields",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        260,
+        320
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Extract confirmed order details into strict JSON: {\"customerName\": \"\", \"phone\": \"\", \"productName\": \"\", \"quantity\": 1, \"notes\": \"\"}."
+            },
+            {
+              "role": "user",
+              "content": "=Message: {{ $('Rate Limit Guard').item.json.messageText }}\\nAgent Reply: {{ $('AI Sales Agent').item.json.message?.content || $('AI Sales Agent').item.json.text || '' }}"
+            }
+          ]
+        }
+      },
+      "notes": "Structures confirmed order details into JSON."
+    },
+    {
+      "id": "eb6b11e5-a52e-8aa7-42f9-6c17bcc15469",
+      "name": "Validate Stock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const rawAi = $input.first().json.message?.content || $input.first().json.text || '{}';\nlet order = {};\ntry {\n  order = JSON.parse(String(rawAi).replace(/```json|```/g, '').trim());\n} catch (e) {\n  order = { customerName: 'Customer', phone: '', productName: 'Item', quantity: 1, notes: '' };\n}\n\nconst catalogItems = $('Load Product Catalog').all().map((i) => i.json);\nconst qty = Math.max(1, Number(order.quantity || 1));\nconst matched = catalogItems.find((c) =>\n  String(c.Name || c.name || '').toLowerCase().includes(String(order.productName || '').toLowerCase())\n);\n\nconst availableStock = matched ? Number(matched.Stock ?? matched.stock ?? 999) : 999;\nconst unitPrice = matched ? Number(matched.Price ?? matched.price ?? 0) : 0;\nconst stockOk = availableStock >= qty;\n\nreturn [{\n  json: {\n    psid: $('Rate Limit Guard').first().json.psid,\n    customerName: order.customerName || 'Customer',\n    phone: order.phone || '',\n    productName: order.productName || 'Item',\n    quantity: qty,\n    unitPrice,\n    totalAmount: unitPrice * qty,\n    stockOk,\n    notes: order.notes || ''\n  }\n}];"
+      },
+      "notes": "Validates requested quantity against loaded catalog stock."
+    },
+    {
+      "id": "28fc06a5-e2f6-42a6-dbcb-1fddca98e89c",
+      "name": "Create Order Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        700,
+        320
+      ],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_ORDERS_TABLE || 'Orders' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PSID": "={{ $json.psid }}",
+            "CustomerName": "={{ $json.customerName }}",
+            "Phone": "={{ $json.phone }}",
+            "Product": "={{ $json.productName }}",
+            "Quantity": "={{ $json.quantity }}",
+            "TotalAmount": "={{ $json.totalAmount }}",
+            "StockValid": "={{ $json.stockOk ? 'Yes' : 'Low/Check' }}"
+          }
+        }
+      },
+      "notes": "Creates order row in Airtable Orders table."
+    },
+    {
+      "id": "025eef7f-c5ba-4a2d-be39-101339be17a0",
+      "name": "Update Conversation State",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        920,
+        320
+      ],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_CONVERSATIONS_TABLE || 'Conversations' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PSID": "={{ $('Rate Limit Guard').item.json.psid }}",
+            "LastUserMessage": "={{ $('Rate Limit Guard').item.json.messageText }}",
+            "LastAgentReply": "={{ $('AI Sales Agent').item.json.message?.content || $('AI Sales Agent').item.json.text || '' }}"
+          }
+        }
+      },
+      "notes": "Saves latest user message and agent response to Airtable."
+    },
+    {
+      "id": "96053b88-3585-43c5-2fd0-5c46af624f9b",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/me/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{ $env.FB_PAGE_ACCESS_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"recipient\":{\"id\":\"{{ $('Rate Limit Guard').item.json.psid }}\"},\"message\":{\"text\":\"{{ $('AI Sales Agent').item.json.message?.content || $('AI Sales Agent').item.json.text || 'Thanks for your message!' }}\"}}"
+      },
+      "notes": "Sends sales agent reply back to Messenger."
+    },
+    {
+      "id": "35c89b2f-0c39-2441-b1cd-3815416adbb1",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        320
+      ],
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || '' }}",
+        "text": "=🛒 New Messenger Order\\nCustomer: {{ $('Validate Stock').item.json.customerName }}\\nProduct: {{ $('Validate Stock').item.json.productName }} x{{ $('Validate Stock').item.json.quantity }}\\nTotal: {{ $('Validate Stock').item.json.totalAmount }}\\nPSID: {{ $('Rate Limit Guard').item.json.psid }}"
+      },
+      "notes": "Sends order notification to Telegram."
     },
     {
       "id": "299c90cc-8e04-f826-98a6-6a882b7eb465",
@@ -217,12 +372,43 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        56,
-        544
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs failures for review. (needs: Airtable personal access token)",
-      "notesInFlow": false
+      "notes": "Triggers on workflow errors."
+    },
+    {
+      "id": "3e4f5a6b-7c8d-9e0f-1a2b-3c4d5e6f7a8b",
+      "name": "Log Sales Agent Error",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_ERRORS_TABLE || 'Workflow_Errors' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "Messenger AI Sales Agent Orders",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Logs workflow errors into Airtable."
     }
   ],
   "connections": {
@@ -238,6 +424,17 @@
       ]
     },
     "Verify Signature": {
+      "main": [
+        [
+          {
+            "node": "Rate Limit Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit Guard": {
       "main": [
         [
           {
@@ -271,6 +468,28 @@
       ]
     },
     "AI Sales Agent": {
+      "main": [
+        [
+          {
+            "node": "Escalation Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalation Check": {
+      "main": [
+        [
+          {
+            "node": "Escalation Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalation Alert": {
       "main": [
         [
           {
@@ -347,44 +566,11 @@
         ]
       ]
     },
-    "Notify Team": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Rate Limit Guard",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Rate Limit Guard": {
-      "main": [
-        [
-          {
-            "node": "Escalation Check",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Escalation Check": {
-      "main": [
-        [
-          {
-            "node": "Escalation Alert",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Escalation Alert": {
-      "main": [
-        [
-          {
-            "node": "Error Handler",
+            "node": "Log Sales Agent Error",
             "type": "main",
             "index": 0
           }

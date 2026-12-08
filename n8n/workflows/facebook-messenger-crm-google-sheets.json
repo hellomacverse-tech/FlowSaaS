@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/facebook-messenger-crm-google-sheets\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Facebook Messenger CRM Lead Capture & Google Sheets Sync\\nConnect credentials on OpenAI, Google Sheets, and Telegram nodes.\\nUpdate FB_PAGE_ACCESS_TOKEN, GOOGLE_SHEET_ID, and TELEGRAM_CHAT_ID before activating.",
+        "height": 120,
+        "width": 540
       }
     },
     {
@@ -22,12 +22,16 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Receives Meta events and the GET verification challenge.",
-      "notesInFlow": false
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fb-messenger-crm-sync",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "notes": "Receives incoming Messenger webhook events from Meta."
     },
     {
       "id": "f7baa921-af21-100d-dd73-9fafce172565",
@@ -35,12 +39,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Validates X-Hub-Signature-256 with your app secret.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst payload = raw.body || raw;\nconst entry = payload.entry?.[0] || {};\nconst messaging = entry.messaging?.[0] || {};\nconst senderId = String(messaging.sender?.id || '');\nconst recipientId = String(messaging.recipient?.id || '');\nconst messageText = String(messaging.message?.text || '');\nconst isEcho = Boolean(messaging.message?.is_echo);\n\nreturn [{\n  json: {\n    senderId,\n    recipientId,\n    messageText,\n    isEcho,\n    timestamp: messaging.timestamp || Date.now()\n  }\n}];"
+      },
+      "notes": "Parses and normalizes Messenger webhook payload."
     },
     {
       "id": "2942d8b5-529a-0c94-8ce9-5e03959c9f19",
@@ -48,38 +53,92 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        672,
-        64
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Passes only user text messages.",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.messageText }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "leftValue": "={{ $json.isEcho }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Passes only non-echo user text messages."
     },
     {
       "id": "0c7de271-2b1c-b274-e3f4-e80e8ed05777",
       "name": "Get User Profile",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
+      "typeVersion": 4.2,
       "position": [
-        979.9999999999999,
-        64
+        700,
+        80
       ],
-      "parameters": {},
-      "notes": "Fetches first/last name from the Graph API. (needs: Facebook Page access token)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v21.0/{{ $json.senderId }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "first_name,last_name"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $env.FB_PAGE_ACCESS_TOKEN || '' }}"
+            }
+          ]
+        }
+      },
+      "notes": "Fetches user first and last name from Facebook Graph API."
     },
     {
       "id": "11142a8c-0707-25d8-fa2e-1ac35bca0b64",
       "name": "Extract Intent & Fields",
       "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
+      "typeVersion": 1.4,
       "position": [
-        979.9999999999999,
-        224
+        920,
+        80
       ],
-      "parameters": {},
-      "notes": "Returns JSON {intent, budget, phone, email, language}. (needs: OpenAI API key)",
-      "notesInFlow": false
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Extract lead details from the user message. Return strict JSON with keys: intent (\"buy\", \"pricing\", \"support\", or \"general\"), budget (string or \"\"), phone (string or \"\"), email (string or \"\"), language (string)."
+            },
+            {
+              "role": "user",
+              "content": "={{ $('Filter Message Events').item.json.messageText }}"
+            }
+          ]
+        }
+      },
+      "notes": "Extracts intent, budget, phone, email, and language via OpenAI."
     },
     {
       "id": "7e9b380c-50f6-9019-3bf7-d5a78cf1c1a7",
@@ -87,64 +146,147 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        672,
-        224
+        1140,
+        80
       ],
-      "parameters": {},
-      "notes": "0–100 score from intent + budget + contact completeness.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const msg = $('Filter Message Events').first().json;\nconst profile = $('Get User Profile').first().json || {};\nconst rawAi = $input.first().json.message?.content || $input.first().json.text || '{}';\n\nlet fields = {};\ntry {\n  fields = JSON.parse(String(rawAi).replace(/```json|```/g, '').trim());\n} catch (e) {\n  fields = { intent: 'general', budget: '', phone: '', email: '', language: 'en' };\n}\n\nlet score = 20;\nconst intent = String(fields.intent || 'general').toLowerCase();\nif (intent === 'buy' || intent === 'pricing') score += 40;\nif (fields.budget) score += 15;\nif (fields.phone) score += 15;\nif (fields.email) score += 10;\nif (score > 100) score = 100;\n\nconst fullName = `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || 'Messenger Lead';\n\nreturn [{\n  json: {\n    psid: msg.senderId,\n    fullName,\n    messageText: msg.messageText,\n    intent,\n    budget: fields.budget || '',\n    phone: fields.phone || '',\n    email: fields.email || '',\n    language: fields.language || 'en',\n    score\n  }\n}];"
+      },
+      "notes": "Calculates 0-100 lead score from intent, budget, and contact fields."
     },
     {
       "id": "3f79a7e2-3744-37fe-3a64-b96713a0e324",
       "name": "Find Existing Lead",
       "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
+      "typeVersion": 4.5,
       "position": [
-        364,
-        224
+        40,
+        320
       ],
-      "parameters": {},
-      "notes": "Looks up the row by PSID. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_TAB || 'Messenger_Leads' }}",
+          "mode": "name"
+        }
+      },
+      "notes": "Reads existing Messenger CRM rows from Google Sheets."
     },
     {
       "id": "4c06bd76-20e2-65d7-7b11-1d3747780540",
       "name": "Upsert Lead Row",
       "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
+      "typeVersion": 4.5,
       "position": [
-        56,
-        224
+        260,
+        320
       ],
-      "parameters": {},
-      "notes": "Appends or updates the lead row. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_TAB || 'Messenger_Leads' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PSID": "={{ $('Score Lead').item.json.psid }}",
+            "Name": "={{ $('Score Lead').item.json.fullName }}",
+            "Intent": "={{ $('Score Lead').item.json.intent }}",
+            "Budget": "={{ $('Score Lead').item.json.budget }}",
+            "Phone": "={{ $('Score Lead').item.json.phone }}",
+            "Email": "={{ $('Score Lead').item.json.email }}",
+            "Score": "={{ $('Score Lead').item.json.score }}",
+            "LastMessage": "={{ $('Score Lead').item.json.messageText }}"
+          }
+        }
+      },
+      "notes": "Appends or updates lead record in Google Sheets CRM."
     },
     {
       "id": "fbc33e0a-6060-7d84-bfce-730b1659b5e7",
       "name": "Send Reply",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
+      "typeVersion": 4.2,
       "position": [
-        56,
-        384
+        480,
+        320
       ],
-      "parameters": {},
-      "notes": "Sends a templated reply by intent, within the 24-hour window. (needs: Facebook Page access token)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/me/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{ $env.FB_PAGE_ACCESS_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"recipient\":{\"id\":\"{{ $('Score Lead').item.json.psid }}\"},\"message\":{\"text\":\"Hi {{ $('Score Lead').item.json.fullName }}, thanks for messaging us! Our team has received your inquiry and will follow up shortly.\"}}"
+      },
+      "notes": "Sends instant Messenger reply within the 24-hour window."
+    },
+    {
+      "id": "9a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d",
+      "name": "Hot Lead Filter",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        700,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Score Lead').item.json.score }}",
+              "rightValue": 70,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Checks whether lead score is 70 or above."
     },
     {
       "id": "da96c880-3532-1ad2-17b1-1ae77a0d76d4",
       "name": "Notify Team",
       "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
+      "typeVersion": 1.2,
       "position": [
-        364,
-        384
+        920,
+        320
       ],
-      "parameters": {},
-      "notes": "Alerts the team for hot leads (score ≥ 70). (needs: Telegram bot token)",
-      "notesInFlow": false
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || '' }}",
+        "text": "=🔥 Hot Messenger Lead (Score: {{ $('Score Lead').item.json.score }})\\nName: {{ $('Score Lead').item.json.fullName }}\\nIntent: {{ $('Score Lead').item.json.intent }}\\nPhone: {{ $('Score Lead').item.json.phone }}\\nEmail: {{ $('Score Lead').item.json.email }}\\nMessage: {{ $('Score Lead').item.json.messageText }}"
+      },
+      "notes": "Alerts team on Telegram when a hot lead arrives."
     },
     {
       "id": "75807c0d-0e41-7ba4-0dd1-0fa37555259a",
@@ -152,12 +294,43 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        672,
-        384
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs failures to an Errors sheet. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "notes": "Triggers when an execution error occurs."
+    },
+    {
+      "id": "5f4e3d2c-1b0a-9f8e-7d6c-5b4a3f2e1d0c",
+      "name": "Log CRM Sync Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ERROR_TAB || 'Errors' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "FB Messenger CRM Google Sheets",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Logs workflow errors into Google Sheets."
     }
   ],
   "connections": {
@@ -253,6 +426,17 @@
       "main": [
         [
           {
+            "node": "Hot Lead Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot Lead Filter": {
+      "main": [
+        [
+          {
             "node": "Notify Team",
             "type": "main",
             "index": 0
@@ -260,11 +444,11 @@
         ]
       ]
     },
-    "Notify Team": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Error Handler",
+            "node": "Log CRM Sync Error",
             "type": "main",
             "index": 0
           }

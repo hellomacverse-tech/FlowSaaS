@@ -7,105 +7,147 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/shopify-low-stock-supplier-reorder\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Shopify Low-Stock Alerts & Supplier Reorder Email Drafts\\nConnect credentials on Google Sheets, OpenAI, and Gmail nodes.\\nUpdate SHOPIFY_STORE_DOMAIN, SHOPIFY_ADMIN_TOKEN, LOW_STOCK_THRESHOLD, GOOGLE_SHEET_ID, and SLACK_WEBHOOK_URL before activating.",
+        "height": 120,
+        "width": 600
       }
     },
     {
       "id": "d9bcb2cd-a6ff-0a74-c375-2117633e3778",
       "name": "Schedule Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1,
+      "typeVersion": 1.2,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Runs the stock check daily.",
-      "notesInFlow": false
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "notes": "Runs the daily inventory stock check."
     },
     {
       "id": "7c3cbfd0-7b78-24a4-cc5a-885e349bc2db",
       "name": "Fetch Inventory Levels",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
+      "typeVersion": 4.2,
       "position": [
-        364,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Pulls current stock for all tracked SKUs. (needs: Shopify Admin API access token)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "GET",
+        "url": "=https://{{ $env.SHOPIFY_STORE_DOMAIN || 'example.myshopify.com' }}/admin/api/2025-01/inventory_levels.json?limit=250",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Shopify-Access-Token",
+              "value": "={{ $env.SHOPIFY_ADMIN_TOKEN || '' }}"
+            }
+          ]
+        }
+      },
+      "notes": "Fetches current inventory levels from Shopify Admin API."
     },
     {
       "id": "541045a5-9b8a-cab7-5eb7-d127212ad49a",
       "name": "Filter Below Threshold",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
+      "typeVersion": 2.2,
       "position": [
-        672,
-        64
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Keeps only SKUs under their reorder point.",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Number($json.available ?? 0) }}",
+              "rightValue": "={{ Number($env.LOW_STOCK_THRESHOLD || 10) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Filters inventory items at or below the low-stock reorder threshold."
     },
     {
       "id": "74fdd833-98d5-0c0f-cb7f-cd0ef965ff33",
       "name": "Look Up Supplier",
       "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
+      "typeVersion": 4.5,
       "position": [
-        979.9999999999999,
-        64
+        700,
+        80
       ],
-      "parameters": {},
-      "notes": "Matches each SKU to its supplier and contact email. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_SUPPLIERS_TAB || 'Suppliers' }}",
+          "mode": "name"
+        }
+      },
+      "notes": "Reads supplier mapping rows from Google Sheets."
     },
     {
       "id": "50ff56b5-2c7d-e9f4-1154-8aee29fd82f0",
       "name": "Log Low-Stock Item",
       "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
+      "typeVersion": 4.5,
       "position": [
-        979.9999999999999,
-        224
+        920,
+        80
       ],
-      "parameters": {},
-      "notes": "Appends the item to the low-stock tracker. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "eb0c8bd0-faf2-b8ad-85bb-201bdeff9032",
-      "name": "Draft Reorder Email",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Writes a ready-to-send reorder request per supplier. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "76697676-1a3c-7f6e-efdb-074886e97c89",
-      "name": "Create Gmail Draft",
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2,
-      "position": [
-        364,
-        224
-      ],
-      "parameters": {},
-      "notes": "Saves the reorder email as a draft (not sent automatically). (needs: Gmail OAuth)",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_LOW_STOCK_TAB || 'Low_Stock_Log' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "InventoryItemId": "={{ $('Filter Below Threshold').item.json.inventory_item_id || '' }}",
+            "LocationId": "={{ $('Filter Below Threshold').item.json.location_id || '' }}",
+            "Available": "={{ $('Filter Below Threshold').item.json.available ?? 0 }}",
+            "LoggedAt": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "notes": "Logs low-stock SKUs to the Google Sheets low-stock tracker."
     },
     {
       "id": "8054ac26-b865-741f-7292-775bef3ca11e",
@@ -113,12 +155,57 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        56,
-        224
+        1140,
+        80
       ],
-      "parameters": {},
-      "notes": "Batches multiple low-stock SKUs into one email per supplier.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const lowStockItems = $('Filter Below Threshold').all().map((i) => i.json);\nconst supplierRows = $('Look Up Supplier').all().map((i) => i.json);\nconst grouped = {};\n\nfor (const item of lowStockItems) {\n  const itemId = String(item.inventory_item_id || '');\n  const match = supplierRows.find((s) => String(s.InventoryItemId || s.SKU || '') === itemId) || {};\n  const supplierEmail = String(match.SupplierEmail || match.Email || '').trim() || 'supplier@example.com';\n  const supplierName = String(match.SupplierName || match.Supplier || 'Default Supplier').trim();\n  const reorderQty = Number(match.ReorderQty || 50);\n\n  if (!grouped[supplierEmail]) {\n    grouped[supplierEmail] = {\n      supplierName,\n      supplierEmail,\n      items: []\n    };\n  }\n  grouped[supplierEmail].items.push({\n    inventoryItemId: itemId,\n    locationId: String(item.location_id || ''),\n    available: Number(item.available ?? 0),\n    reorderQty\n  });\n}\n\nreturn Object.values(grouped).map((g) => ({ json: g }));"
+      },
+      "notes": "Groups low-stock items by supplier so each supplier receives one consolidated reorder draft."
+    },
+    {
+      "id": "eb0c8bd0-faf2-b8ad-85bb-201bdeff9032",
+      "name": "Draft Reorder Email",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        40,
+        320
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Write a clear, professional purchase reorder email to a supplier listing low-stock items, current stock counts, and requested reorder quantities. Keep it concise and ready for review."
+            },
+            {
+              "role": "user",
+              "content": "=Supplier: {{ $json.supplierName }} ({{ $json.supplierEmail }})\\nItems: {{ JSON.stringify($json.items) }}"
+            }
+          ]
+        }
+      },
+      "notes": "Drafts a supplier reorder email using OpenAI."
+    },
+    {
+      "id": "76697676-1a3c-7f6e-efdb-074886e97c89",
+      "name": "Create Gmail Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        320
+      ],
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "sendTo": "={{ $('Group by Supplier').item.json.supplierEmail }}",
+        "subject": "=Low-Stock Reorder Request — {{ $('Group by Supplier').item.json.supplierName }}",
+        "message": "={{ $json.message?.content || $json.text || '' }}"
+      },
+      "notes": "Creates a Gmail draft for human review rather than sending automatically."
     },
     {
       "id": "305648ae-5c50-096a-b1fb-ee164c53ceca",
@@ -126,12 +213,29 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        56,
-        384
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs failures reading inventory or drafting email. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "notes": "Triggers when an execution error occurs."
+    },
+    {
+      "id": "2b3c4d5e-6f7a-8b9c-0d1e-2f3a4b5c6d7e",
+      "name": "Log Reorder Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"❌ Shopify Low-Stock Reorder Error | Node: {{ $json.execution?.lastNodeExecuted || 'Unknown' }} | Error: {{ $json.execution?.error?.message || 'Unknown error' }}\"}"
+      },
+      "notes": "Logs workflow errors to Slack."
     }
   ],
   "connections": {
@@ -183,6 +287,17 @@
       "main": [
         [
           {
+            "node": "Group by Supplier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group by Supplier": {
+      "main": [
+        [
+          {
             "node": "Draft Reorder Email",
             "type": "main",
             "index": 0
@@ -201,22 +316,11 @@
         ]
       ]
     },
-    "Create Gmail Draft": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Group by Supplier",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Group by Supplier": {
-      "main": [
-        [
-          {
-            "node": "Error Handler",
+            "node": "Log Reorder Error",
             "type": "main",
             "index": 0
           }

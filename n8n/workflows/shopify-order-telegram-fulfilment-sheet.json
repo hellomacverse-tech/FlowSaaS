@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/shopify-order-telegram-fulfilment-sheet\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Shopify Order Alerts to Telegram & Google Sheets Fulfilment Tracker\\nConnect credentials on Shopify Trigger, Telegram, and Google Sheets nodes.\\nUpdate TELEGRAM_CHAT_ID, GOOGLE_SHEET_ID, and LOW_STOCK_THRESHOLD before activating.",
+        "height": 120,
+        "width": 580
       }
     },
     {
@@ -22,77 +22,13 @@
       "type": "n8n-nodes-base.shopifyTrigger",
       "typeVersion": 1,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Fires on orders/create. (needs: Shopify Admin API access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "05b4dfb5-5eff-5479-1ade-6b3dab6c80f9",
-      "name": "Format Order Summary",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        364,
-        64
-      ],
-      "parameters": {},
-      "notes": "Builds a readable summary of items and shipping address.",
-      "notesInFlow": false
-    },
-    {
-      "id": "9bfe5278-a790-c41a-bc5e-51a30aa6a194",
-      "name": "Telegram Alert",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        672,
-        64
-      ],
-      "parameters": {},
-      "notes": "Sends the order summary to your fulfilment channel. (needs: Telegram bot token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "6e2cfcd6-0d09-8061-f7f0-c811fed75e7b",
-      "name": "Append Fulfilment Row",
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
-      "position": [
-        979.9999999999999,
-        64
-      ],
-      "parameters": {},
-      "notes": "Adds the order to the tracker with status \"New\". (needs: Google Sheets OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "b4a67601-0a56-84f1-6ded-0d08e8412bdd",
-      "name": "Paid Filter",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        979.9999999999999,
-        224
-      ],
-      "parameters": {},
-      "notes": "Branches on payment status.",
-      "notesInFlow": false
-    },
-    {
-      "id": "d795c9eb-fa70-ee9f-e733-15a39fa074a7",
-      "name": "Error Handler",
-      "type": "n8n-nodes-base.errorTrigger",
-      "typeVersion": 1,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Logs failed writes for review. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "parameters": {
+        "topic": "orders/create"
+      },
+      "notes": "Triggers when a new order is created in Shopify."
     },
     {
       "id": "fcf93f4c-34ad-eaa7-9e41-0ab68713f19d",
@@ -100,12 +36,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        224
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Formats order totals for the target locale.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst order = raw.body || raw;\nconst currency = String(order.currency || $env.STORE_CURRENCY || 'USD').toUpperCase();\nconst rawTotal = Number(order.total_price ?? order.current_total_price ?? 0);\nconst formattedTotal = `${currency} ${rawTotal.toFixed(2)}`;\nconst financialStatus = String(order.financial_status || 'pending').toLowerCase();\n\nreturn [{\n  json: {\n    order,\n    orderId: String(order.id || ''),\n    orderName: String(order.name || order.order_number || 'New Order'),\n    currency,\n    rawTotal,\n    formattedTotal,\n    financialStatus,\n    isPaid: financialStatus === 'paid'\n  }\n}];"
+      },
+      "notes": "Formats order currency, total amount, and payment status."
     },
     {
       "id": "cf6397c8-0f72-0419-a775-e893e938539a",
@@ -113,16 +50,180 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        56,
-        224
+        480,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const prev = $input.first().json;\nconst lineItems = Array.isArray(prev.order?.line_items) ? prev.order.line_items : [];\nconst threshold = Number($env.LOW_STOCK_THRESHOLD || 5);\n\nconst flaggedItems = lineItems.filter((li) => {\n  const qty = Number(li.quantity || 0);\n  return qty >= threshold;\n});\n\nconst itemsText = lineItems\n  .map((li) => `${li.title || 'Item'} (x${li.quantity || 1}) - ${li.price || '0.00'}`)\n  .join(', ');\n\nreturn [{\n  json: {\n    ...prev,\n    itemsText,\n    hasLowStockFlag: flaggedItems.length > 0,\n    flaggedSkus: flaggedItems.map((li) => li.sku || li.title || 'Item').join(', ')\n  }\n}];"
+      },
+      "notes": "Flags line items with high order quantities or SKUs needing stock review."
+    },
+    {
+      "id": "05b4dfb5-5eff-5479-1ade-6b3dab6c80f9",
+      "name": "Format Order Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst addr = data.order?.shipping_address || data.order?.customer?.default_address || {};\nconst customerName = `${addr.first_name || data.order?.customer?.first_name || ''} ${addr.last_name || data.order?.customer?.last_name || ''}`.trim() || 'Customer';\nconst shippingLine = [addr.address1, addr.city, addr.country].filter(Boolean).join(', ') || 'No shipping address';\nconst email = data.order?.email || data.order?.customer?.email || '';\n\nconst summary = `New Order: ${data.orderName} | Customer: ${customerName} | Total: ${data.formattedTotal} | Payment: ${data.financialStatus} | Items: ${data.itemsText || 'N/A'} | Ship To: ${shippingLine}`;\n\nreturn [{\n  json: {\n    ...data,\n    customerName,\n    email,\n    shippingLine,\n    summary\n  }\n}];"
+      },
+      "notes": "Builds a clean summary of items, customer, and shipping address."
+    },
+    {
+      "id": "b4a67601-0a56-84f1-6ded-0d08e8412bdd",
+      "name": "Paid Filter",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.financialStatus }}",
+              "rightValue": "paid",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Checks whether order payment status is paid."
+    },
+    {
+      "id": "9bfe5278-a790-c41a-bc5e-51a30aa6a194",
+      "name": "Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1140,
+        80
+      ],
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || '' }}",
+        "text": "=🛍️ New Shopify Order ({{ $('Format Order Summary').item.json.orderName }})\\nCustomer: {{ $('Format Order Summary').item.json.customerName }}\\nTotal: {{ $('Format Order Summary').item.json.formattedTotal }}\\nStatus: {{ $('Format Order Summary').item.json.financialStatus }}\\nItems: {{ $('Format Order Summary').item.json.itemsText }}\\nAddress: {{ $('Format Order Summary').item.json.shippingLine }}"
+      },
+      "notes": "Sends order alert message to Telegram fulfilment channel."
+    },
+    {
+      "id": "6e2cfcd6-0d09-8061-f7f0-c811fed75e7b",
+      "name": "Append Fulfilment Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        80
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_FULFILMENT_TAB || 'Fulfilment' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "OrderName": "={{ $('Format Order Summary').item.json.orderName }}",
+            "Customer": "={{ $('Format Order Summary').item.json.customerName }}",
+            "Total": "={{ $('Format Order Summary').item.json.formattedTotal }}",
+            "PaymentStatus": "={{ $('Format Order Summary').item.json.financialStatus }}",
+            "Items": "={{ $('Format Order Summary').item.json.itemsText }}",
+            "Address": "={{ $('Format Order Summary').item.json.shippingLine }}",
+            "FulfilmentStatus": "New",
+            "LowStockFlag": "={{ $('Format Order Summary').item.json.hasLowStockFlag ? 'Yes' : 'No' }}"
+          }
+        }
+      },
+      "notes": "Appends new order row to Google Sheets fulfilment tracker."
+    },
+    {
+      "id": "d795c9eb-fa70-ee9f-e733-15a39fa074a7",
+      "name": "Error Handler",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        320
       ],
       "parameters": {},
-      "notes": "Flags line items now below a stock threshold.",
-      "notesInFlow": false
+      "notes": "Triggers when a workflow error occurs."
+    },
+    {
+      "id": "4d5e6f7a-8b9c-0d1e-2f3a-4b5c6d7e8f9a",
+      "name": "Log Fulfilment Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        280,
+        320
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ERROR_TAB || 'Errors' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "Shopify Order Telegram Fulfilment Sheet",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Logs workflow failures to Google Sheets."
     }
   ],
   "connections": {
     "Shopify Order Webhook": {
+      "main": [
+        [
+          {
+            "node": "Currency Formatter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Currency Formatter": {
+      "main": [
+        [
+          {
+            "node": "Low-Stock Flag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Low-Stock Flag": {
       "main": [
         [
           {
@@ -134,6 +235,17 @@
       ]
     },
     "Format Order Summary": {
+      "main": [
+        [
+          {
+            "node": "Paid Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paid Filter": {
       "main": [
         [
           {
@@ -155,44 +267,11 @@
         ]
       ]
     },
-    "Append Fulfilment Row": {
-      "main": [
-        [
-          {
-            "node": "Paid Filter",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Paid Filter": {
-      "main": [
-        [
-          {
-            "node": "Error Handler",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Error Handler": {
       "main": [
         [
           {
-            "node": "Currency Formatter",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Currency Formatter": {
-      "main": [
-        [
-          {
-            "node": "Low-Stock Flag",
+            "node": "Log Fulfilment Error",
             "type": "main",
             "index": 0
           }

@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/multi-channel-content-distributor\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Multi-Channel Content Distributor\\nConnect credentials on WordPress, OpenAI, Telegram, and Slack nodes.\\nUpdate WP_SITE_URL, LINKEDIN_AUTHOR_URN, X_BEARER_TOKEN, FB_PAGE_ID, FB_PAGE_ACCESS_TOKEN, TELEGRAM_CHAT_ID, and SLACK_WEBHOOK_URL before activating.",
+        "height": 120,
+        "width": 580
       }
     },
     {
@@ -22,168 +22,41 @@
       "type": "n8n-nodes-base.wordpress",
       "typeVersion": 1,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Fires when a new post is published. (needs: WordPress application password)",
-      "notesInFlow": false
+      "parameters": {
+        "events": [
+          "post"
+        ]
+      },
+      "notes": "Fires when a new WordPress post is published."
     },
     {
       "id": "c510cbd0-dc8f-c387-e9ea-636a16de541c",
       "name": "Fetch Full Post",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
+      "typeVersion": 4.2,
       "position": [
-        364,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Pulls the full post content and featured image. (needs: WordPress application password)",
-      "notesInFlow": false
-    },
-    {
-      "id": "aaca041b-84c4-e87d-9b3a-cc2e50ff2e9c",
-      "name": "Adapt for LinkedIn",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        672,
-        64
-      ],
-      "parameters": {},
-      "notes": "Rewrites the post as a LinkedIn-style update. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "2825aceb-8f7c-60ea-0a0c-807d5716ce54",
-      "name": "Adapt for X",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        979.9999999999999,
-        64
-      ],
-      "parameters": {},
-      "notes": "Condenses the post into an X thread. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "f7ac83f6-fd34-1ab7-d785-ed09f4cf873d",
-      "name": "Adapt for Facebook",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        979.9999999999999,
-        224
-      ],
-      "parameters": {},
-      "notes": "Rewrites the post for a Facebook Page audience. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "371eb6cd-6653-8735-cf4a-a9a4bb7ef6ce",
-      "name": "Adapt for Telegram",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Writes a short Telegram announcement with a link. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "1acc6f87-5884-35e4-f8fa-05f985498d2e",
-      "name": "Publish to LinkedIn",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        364,
-        224
-      ],
-      "parameters": {},
-      "notes": "Posts the adapted update via the Marketing API. (needs: LinkedIn Marketing API access)",
-      "notesInFlow": false
-    },
-    {
-      "id": "615ad6e4-2930-7e51-5490-4c9e14805435",
-      "name": "Publish to X",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        56,
-        224
-      ],
-      "parameters": {},
-      "notes": "Posts the thread via the X API. (needs: X developer app)",
-      "notesInFlow": false
-    },
-    {
-      "id": "6b303cfd-4e3a-adee-299a-2a9f717afbb7",
-      "name": "Publish to Facebook Page",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        56,
-        384
-      ],
-      "parameters": {},
-      "notes": "Posts to the Page via the Graph API. (needs: Facebook Page access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "c4003497-e385-cede-b63a-aa8bdf5c25fa",
-      "name": "Publish to Telegram",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        364,
-        384
-      ],
-      "parameters": {},
-      "notes": "Sends the announcement to your channel. (needs: Telegram bot token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "9b771273-1e63-a8d6-ec72-d4bdeed976a0",
-      "name": "Track Publish Results",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        672,
-        384
-      ],
-      "parameters": {},
-      "notes": "Collects success/failure per channel.",
-      "notesInFlow": false
-    },
-    {
-      "id": "ae192bb8-7168-692f-bf49-13e03b11827f",
-      "name": "Retry Failed Channel",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        979.9999999999999,
-        384
-      ],
-      "parameters": {},
-      "notes": "Retries a single channel once on failure.",
-      "notesInFlow": false
-    },
-    {
-      "id": "98dbd7ec-fac6-5f7f-c629-06c1dbfd711c",
-      "name": "Summary Notification",
-      "type": "n8n-nodes-base.slack",
-      "typeVersion": 2,
-      "position": [
-        979.9999999999999,
-        544
-      ],
-      "parameters": {},
-      "notes": "Posts a per-channel publish summary. (needs: Slack webhook)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "GET",
+        "url": "=https://{{ $env.WP_SITE_URL || 'example.com' }}/wp-json/wp/v2/posts/{{ $json.id || $json.post?.ID || '' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "_embed",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "notes": "Fetches full post title, content, link, and featured image from WordPress REST API."
     },
     {
       "id": "76e30569-df74-c391-5d19-a336fef7c75c",
@@ -191,12 +64,280 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        672,
-        544
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Spaces out API calls per channel's rate limit.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const post = $input.first().json;\nconst postId = String(post.id || post.link || '');\nconst staticData = this.getWorkflowStaticData('global');\nstaticData.publishedPosts = staticData.publishedPosts || {};\nconst now = Date.now();\n\nif (postId && staticData.publishedPosts[postId] && (now - staticData.publishedPosts[postId]) < 600000) {\n  return [];\n}\nif (postId) {\n  staticData.publishedPosts[postId] = now;\n}\n\nconst title = String(post.title?.rendered || post.title || 'New Post').split('<').join(' ').trim();\nconst plainContent = String(post.content?.rendered || post.content || '').split('\\n').join(' ').trim().slice(0, 3000);\nconst url = String(post.link || '');\n\nreturn [{\n  json: {\n    postId,\n    title,\n    plainContent,\n    url\n  }\n}];"
+      },
+      "notes": "Prevents duplicate multi-channel runs for the same post and prepares clean text."
+    },
+    {
+      "id": "aaca041b-84c4-e87d-9b3a-cc2e50ff2e9c",
+      "name": "Adapt for LinkedIn",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        700,
+        80
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Write a concise, insightful LinkedIn post based on the blog article. Include key takeaways and a link at the end."
+            },
+            {
+              "role": "user",
+              "content": "=Title: {{ $json.title }}\\nURL: {{ $json.url }}\\nSummary: {{ $json.plainContent }}"
+            }
+          ]
+        }
+      },
+      "notes": "Adapts article into a LinkedIn update."
+    },
+    {
+      "id": "2825aceb-8f7c-60ea-0a0c-807d5716ce54",
+      "name": "Adapt for X",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        80
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Write a punchy X/Twitter post under 260 characters summarizing the article and including the link."
+            },
+            {
+              "role": "user",
+              "content": "=Title: {{ $('Rate Limit Guard').item.json.title }}\\nURL: {{ $('Rate Limit Guard').item.json.url }}\\nContent: {{ $('Rate Limit Guard').item.json.plainContent }}"
+            }
+          ]
+        }
+      },
+      "notes": "Adapts article into an X post."
+    },
+    {
+      "id": "f7ac83f6-fd34-1ab7-d785-ed09f4cf873d",
+      "name": "Adapt for Facebook",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        1140,
+        80
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Write an engaging, conversational Facebook Page post based on the blog article with a clear call to read and the URL."
+            },
+            {
+              "role": "user",
+              "content": "=Title: {{ $('Rate Limit Guard').item.json.title }}\\nURL: {{ $('Rate Limit Guard').item.json.url }}\\nContent: {{ $('Rate Limit Guard').item.json.plainContent }}"
+            }
+          ]
+        }
+      },
+      "notes": "Adapts article for a Facebook Page."
+    },
+    {
+      "id": "371eb6cd-6653-8735-cf4a-a9a4bb7ef6ce",
+      "name": "Adapt for Telegram",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        1360,
+        80
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Write a short, clear Telegram channel announcement with bullet points and the article URL."
+            },
+            {
+              "role": "user",
+              "content": "=Title: {{ $('Rate Limit Guard').item.json.title }}\\nURL: {{ $('Rate Limit Guard').item.json.url }}\\nContent: {{ $('Rate Limit Guard').item.json.plainContent }}"
+            }
+          ]
+        }
+      },
+      "notes": "Adapts article into a Telegram channel post."
+    },
+    {
+      "id": "1acc6f87-5884-35e4-f8fa-05f985498d2e",
+      "name": "Publish to LinkedIn",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        40,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/v2/ugcPosts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.LINKEDIN_ACCESS_TOKEN || '' }}"
+            },
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"author\":\"{{ $env.LINKEDIN_AUTHOR_URN || 'urn:li:person:YOUR_ID' }}\",\"lifecycleState\":\"PUBLISHED\",\"specificContent\":{\"com.linkedin.ugc.ShareContent\":{\"shareCommentary\":{\"text\":\"{{ $('Adapt for LinkedIn').item.json.message?.content || $('Adapt for LinkedIn').item.json.text || '' }}\"},\"shareMediaCategory\":\"NONE\"}},\"visibility\":{\"com.linkedin.ugc.MemberNetworkVisibility\":\"PUBLIC\"}}"
+      },
+      "notes": "Publishes adapted content to LinkedIn."
+    },
+    {
+      "id": "615ad6e4-2930-7e51-5490-4c9e14805435",
+      "name": "Publish to X",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twitter.com/2/tweets",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.X_BEARER_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"{{ $('Adapt for X').item.json.message?.content || $('Adapt for X').item.json.text || '' }}\"}"
+      },
+      "notes": "Publishes adapted post to X."
+    },
+    {
+      "id": "6b303cfd-4e3a-adee-299a-2a9f717afbb7",
+      "name": "Publish to Facebook Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.FB_PAGE_ID || 'me' }}/feed",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{ $env.FB_PAGE_ACCESS_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"message\":\"{{ $('Adapt for Facebook').item.json.message?.content || $('Adapt for Facebook').item.json.text || '' }}\"}"
+      },
+      "notes": "Publishes adapted post to Facebook Page."
+    },
+    {
+      "id": "c4003497-e385-cede-b63a-aa8bdf5c25fa",
+      "name": "Publish to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        700,
+        320
+      ],
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || '' }}",
+        "text": "={{ $('Adapt for Telegram').item.json.message?.content || $('Adapt for Telegram').item.json.text || '' }}"
+      },
+      "notes": "Publishes adapted announcement to Telegram channel."
+    },
+    {
+      "id": "9b771273-1e63-a8d6-ec72-d4bdeed976a0",
+      "name": "Track Publish Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const post = $('Rate Limit Guard').first().json;\nconst channels = [\n  { channel: 'LinkedIn', ok: Boolean($('Publish to LinkedIn').first()?.json?.id) },\n  { channel: 'X', ok: Boolean($('Publish to X').first()?.json?.data?.id || $('Publish to X').first()?.json?.id) },\n  { channel: 'Facebook', ok: Boolean($('Publish to Facebook Page').first()?.json?.id) },\n  { channel: 'Telegram', ok: Boolean($('Publish to Telegram').first()?.json?.ok || $('Publish to Telegram').first()?.json?.result?.message_id) }\n];\nconst failed = channels.filter((c) => !c.ok).map((c) => c.channel);\n\nreturn [{\n  json: {\n    postTitle: post.title,\n    postUrl: post.url,\n    channels,\n    failedChannels: failed,\n    hasFailures: failed.length > 0\n  }\n}];"
+      },
+      "notes": "Tracks publish outcomes across LinkedIn, X, Facebook, and Telegram."
+    },
+    {
+      "id": "ae192bb8-7168-692f-bf49-13e03b11827f",
+      "name": "Retry Failed Channel",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasFailures }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Flags whether any channel needs retry/attention."
+    },
+    {
+      "id": "98dbd7ec-fac6-5f7f-c629-06c1dbfd711c",
+      "name": "Summary Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"📣 Content Distributed: {{ $('Track Publish Results').item.json.postTitle }} | Failed/Check: {{ ($('Track Publish Results').item.json.failedChannels || []).join(', ') || 'None' }}\"}"
+      },
+      "notes": "Sends publish summary notification to Slack."
     },
     {
       "id": "5f98bea8-57da-f4d2-fd66-06b3270d38da",
@@ -204,12 +345,29 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        364,
-        544
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs any channel that fails after retry.",
-      "notesInFlow": false
+      "notes": "Triggers when an execution error occurs."
+    },
+    {
+      "id": "9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d",
+      "name": "Log Distributor Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"❌ Content Distributor Error | Node: {{ $json.execution?.lastNodeExecuted || 'Unknown' }} | Error: {{ $json.execution?.error?.message || 'Unknown error' }}\"}"
+      },
+      "notes": "Logs distributor errors to Slack."
     }
   ],
   "connections": {
@@ -225,6 +383,17 @@
       ]
     },
     "Fetch Full Post": {
+      "main": [
+        [
+          {
+            "node": "Rate Limit Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit Guard": {
       "main": [
         [
           {
@@ -345,22 +514,11 @@
         ]
       ]
     },
-    "Summary Notification": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Rate Limit Guard",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Rate Limit Guard": {
-      "main": [
-        [
-          {
-            "node": "Error Handler",
+            "node": "Log Distributor Error",
             "type": "main",
             "index": 0
           }

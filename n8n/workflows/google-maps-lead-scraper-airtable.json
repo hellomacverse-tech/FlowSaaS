@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/google-maps-lead-scraper-airtable\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Business Lead Finder (Google Places -> Airtable)\\nConnect credentials on Airtable, OpenAI, and Slack nodes.\\nUpdate GOOGLE_PLACES_API_KEY, AIRTABLE_BASE_ID, and SLACK_WEBHOOK_URL before activating.",
+        "height": 120,
+        "width": 540
       }
     },
     {
@@ -22,38 +22,58 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Starts a search run with a query and area.",
-      "notesInFlow": false
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "google-places-lead-finder",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "notes": "Starts lead search with query, location/area, and minRating in body."
     },
     {
       "id": "e2402cd1-eadd-510e-19eb-c36981d558ab",
       "name": "Places Text Search",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
+      "typeVersion": 4.2,
       "position": [
-        364,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Queries the Google Places API for matching businesses. (needs: Google Places API key)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "GET",
+        "url": "https://maps.googleapis.com/maps/api/place/textsearch/json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ ($json.body?.query || $json.query || 'businesses') + ' in ' + ($json.body?.area || $json.area || 'Dubai') }}"
+            },
+            {
+              "name": "key",
+              "value": "={{ $env.GOOGLE_PLACES_API_KEY || '' }}"
+            }
+          ]
+        }
+      },
+      "notes": "Searches Google Places for matching businesses."
     },
     {
-      "id": "ea6abc4a-e2ac-a60f-ca74-bd378f5e6acc",
-      "name": "Places Details",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
+      "id": "e1c2137a-f965-68b7-e4b3-c8b6ac59c37d",
+      "name": "Pagination Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        672,
-        64
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Fetches phone, website, and rating for each result. (needs: Google Places API key)",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst triggerData = $('Manual/Webhook Trigger').first().json || {};\nconst minRating = Number(triggerData.body?.minRating ?? triggerData.minRating ?? 4.0);\nconst results = Array.isArray(resp.results) ? resp.results : [];\nconst nextPageToken = resp.next_page_token || '';\n\nreturn results.map((place) => ({\n  json: {\n    placeId: place.place_id || '',\n    name: place.name || '',\n    address: place.formatted_address || '',\n    rating: Number(place.rating || 0),\n    userRatingsTotal: Number(place.user_ratings_total || 0),\n    minRating,\n    nextPageToken\n  }\n}));"
+      },
+      "notes": "Extracts search results and carries pagination token metadata."
     },
     {
       "id": "398a88c3-d4c6-91d0-0d43-b97c8da90636",
@@ -61,38 +81,62 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        979.9999999999999,
-        64
+        700,
+        80
       ],
-      "parameters": {},
-      "notes": "Drops results below a minimum rating threshold.",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.rating }}",
+              "rightValue": "={{ $json.minRating }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Filters out businesses below minimum rating threshold."
     },
     {
-      "id": "575c68c0-37aa-d8d3-85d8-3c30c26185df",
-      "name": "Find Existing Record",
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
+      "id": "ea6abc4a-e2ac-a60f-ca74-bd378f5e6acc",
+      "name": "Places Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
-        979.9999999999999,
-        224
+        920,
+        80
       ],
-      "parameters": {},
-      "notes": "Checks for an existing record by Place ID. (needs: Airtable personal access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "c1cd87fa-0b0a-c94e-bef5-6f6c78ab054a",
-      "name": "Enrich Contact & Pitch",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Infers a likely contact role and drafts a one-line pitch angle. (needs: OpenAI API key)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "GET",
+        "url": "https://maps.googleapis.com/maps/api/place/details/json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "place_id",
+              "value": "={{ $json.placeId }}"
+            },
+            {
+              "name": "fields",
+              "value": "place_id,name,formatted_phone_number,international_phone_number,website,url,rating"
+            },
+            {
+              "name": "key",
+              "value": "={{ $env.GOOGLE_PLACES_API_KEY || '' }}"
+            }
+          ]
+        }
+      },
+      "notes": "Fetches phone number, website URL, and Google Maps link for each place."
     },
     {
       "id": "eb86a95d-81ee-78a4-e7fe-2f95f00bf3d6",
@@ -100,25 +144,100 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        224
+        1140,
+        80
       ],
-      "parameters": {},
-      "notes": "Cleans phone formatting and website URLs.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const prev = $('Filter by Rating').first().json;\nconst det = $input.first().json.result || {};\n\nconst rawPhone = det.international_phone_number || det.formatted_phone_number || '';\nconst cleanPhone = String(rawPhone).split('').filter((ch) => ch === '+' || (ch >= '0' && ch <= '9')).join('');\n\nlet rawUrl = String(det.website || '').trim();\nif (rawUrl && !rawUrl.toLowerCase().startsWith('http://') && !rawUrl.toLowerCase().startsWith('https://')) {\n  rawUrl = `https://${rawUrl}`;\n}\n\nlet domain = '';\ntry {\n  if (rawUrl) {\n    const host = new URL(rawUrl).hostname;\n    domain = host.toLowerCase().startsWith('www.') ? host.slice(4) : host;\n  }\n} catch (e) {\n  domain = '';\n}\n\nconst likelyEmail = domain ? `info@${domain}` : '';\n\nreturn [{\n  json: {\n    placeId: prev.placeId,\n    name: det.name || prev.name,\n    address: prev.address,\n    rating: Number(det.rating ?? prev.rating ?? 0),\n    phone: cleanPhone,\n    website: rawUrl,\n    domain,\n    likelyEmail,\n    mapsUrl: det.url || ''\n  }\n}];"
+      },
+      "notes": "Normalizes phone numbers, website URLs, domain, and inferred contact email."
+    },
+    {
+      "id": "575c68c0-37aa-d8d3-85d8-3c30c26185df",
+      "name": "Find Existing Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1360,
+        80
+      ],
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_LEADS_TABLE || 'Leads' }}",
+          "mode": "id"
+        },
+        "filterByFormula": "={PlaceId} = '{{ $json.placeId }}'"
+      },
+      "notes": "Checks whether PlaceId already exists in Airtable Leads table."
+    },
+    {
+      "id": "c1cd87fa-0b0a-c94e-bef5-6f6c78ab054a",
+      "name": "Enrich Contact & Pitch",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        40,
+        320
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Given a business name, address, and website, return strict JSON: {\"targetRole\": \"Founder/Owner/Manager\", \"pitchAngle\": \"one concise outreach angle\"}."
+            },
+            {
+              "role": "user",
+              "content": "=Business: {{ $('Normalize Phone/Website').item.json.name }}\\nAddress: {{ $('Normalize Phone/Website').item.json.address }}\\nWebsite: {{ $('Normalize Phone/Website').item.json.website }}"
+            }
+          ]
+        }
+      },
+      "notes": "Infers target decision-maker role and outreach pitch angle via OpenAI."
     },
     {
       "id": "389cbbc3-2dbf-7701-27d3-a2ea46bb592c",
       "name": "Upsert Lead Record",
       "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
-        56,
-        224
+        260,
+        320
       ],
-      "parameters": {},
-      "notes": "Writes or updates the business in the Leads table. (needs: Airtable personal access token)",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_LEADS_TABLE || 'Leads' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PlaceId": "={{ $('Normalize Phone/Website').item.json.placeId }}",
+            "BusinessName": "={{ $('Normalize Phone/Website').item.json.name }}",
+            "Phone": "={{ $('Normalize Phone/Website').item.json.phone }}",
+            "Website": "={{ $('Normalize Phone/Website').item.json.website }}",
+            "Email": "={{ $('Normalize Phone/Website').item.json.likelyEmail }}",
+            "Rating": "={{ $('Normalize Phone/Website').item.json.rating }}",
+            "AI_Enrichment": "={{ $json.message?.content || $json.text || '' }}"
+          }
+        }
+      },
+      "notes": "Creates enriched lead record in Airtable."
     },
     {
       "id": "edafd3c9-eb30-338a-a79e-3a262de008bd",
@@ -126,25 +245,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        56,
-        384
+        480,
+        320
       ],
-      "parameters": {},
-      "notes": "Tracks how many results have been processed this run.",
-      "notesInFlow": false
-    },
-    {
-      "id": "e1c2137a-f965-68b7-e4b3-c8b6ac59c37d",
-      "name": "Pagination Handler",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        364,
-        384
-      ],
-      "parameters": {},
-      "notes": "Follows the Places API's next-page token. (needs: Google Places API key)",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn [{\n  json: {\n    processedCount: items.length,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "notes": "Counts processed leads in current batch run."
     },
     {
       "id": "471dc895-1575-d0f0-eddd-3d0ea827779a",
@@ -152,25 +259,31 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        672,
-        384
+        700,
+        320
       ],
-      "parameters": {},
-      "notes": "Builds a summary of how many leads were added.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const batch = $input.first().json;\nconst triggerData = $('Manual/Webhook Trigger').first().json || {};\nconst query = triggerData.body?.query || triggerData.query || 'N/A';\nconst area = triggerData.body?.area || triggerData.area || 'N/A';\n\nreturn [{\n  json: {\n    summaryText: `Lead Finder Run Complete | Query: ${query} (${area}) | Processed: ${batch.processedCount} | Time: ${batch.timestamp}`\n  }\n}];"
+      },
+      "notes": "Builds run summary message."
     },
     {
       "id": "e35de240-8220-d425-2f4f-0278c806469d",
       "name": "Notify Team",
-      "type": "n8n-nodes-base.slack",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
-        979.9999999999999,
-        384
+        920,
+        320
       ],
-      "parameters": {},
-      "notes": "Posts the run summary to Slack. (needs: Slack webhook)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"{{ $json.summaryText }}\"}"
+      },
+      "notes": "Posts run summary to Slack webhook."
     },
     {
       "id": "89c862e0-9e3a-d150-454d-aa9db7560394",
@@ -178,12 +291,43 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        979.9999999999999,
-        544
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs API failures for review. (needs: Airtable personal access token)",
-      "notesInFlow": false
+      "notes": "Triggers on workflow errors."
+    },
+    {
+      "id": "7d6c5b4a-3f2e-1d0c-9b8a-7f6e5d4c3b2a",
+      "name": "Log Scraper Error",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_ERRORS_TABLE || 'Workflow_Errors' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "Business Lead Finder Google Places",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Logs API/scraper failures to Airtable."
     }
   ],
   "connections": {
@@ -202,14 +346,14 @@
       "main": [
         [
           {
-            "node": "Places Details",
+            "node": "Pagination Handler",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Places Details": {
+    "Pagination Handler": {
       "main": [
         [
           {
@@ -221,6 +365,28 @@
       ]
     },
     "Filter by Rating": {
+      "main": [
+        [
+          {
+            "node": "Places Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Places Details": {
+      "main": [
+        [
+          {
+            "node": "Normalize Phone/Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Phone/Website": {
       "main": [
         [
           {
@@ -246,17 +412,6 @@
       "main": [
         [
           {
-            "node": "Normalize Phone/Website",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Normalize Phone/Website": {
-      "main": [
-        [
-          {
             "node": "Upsert Lead Record",
             "type": "main",
             "index": 0
@@ -279,17 +434,6 @@
       "main": [
         [
           {
-            "node": "Pagination Handler",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Pagination Handler": {
-      "main": [
-        [
-          {
             "node": "Run Summary",
             "type": "main",
             "index": 0
@@ -308,11 +452,11 @@
         ]
       ]
     },
-    "Notify Team": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Error Handler",
+            "node": "Log Scraper Error",
             "type": "main",
             "index": 0
           }

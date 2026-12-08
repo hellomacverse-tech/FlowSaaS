@@ -7,14 +7,35 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/rss-to-ai-social-scheduler\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — RSS to AI-Written Social Posts with Approval Queue\\nConnect credentials on OpenAI and Google Sheets nodes.\\nUpdate RSS_FEED_URL, GOOGLE_SHEET_ID, and SLACK_WEBHOOK_URL before activating.",
+        "height": 120,
+        "width": 560
       }
+    },
+    {
+      "id": "f54fcf39-3506-79c5-b005-c2778a18f21f",
+      "name": "Schedule Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        40,
+        80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "notes": "Runs on a regular schedule to fetch new RSS items and check approved drafts."
     },
     {
       "id": "055079fb-5f01-e324-8e44-7dac1b367d48",
@@ -22,12 +43,13 @@
       "type": "n8n-nodes-base.rssFeedRead",
       "typeVersion": 1,
       "position": [
-        56,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Polls the feed on a schedule for new items.",
-      "notesInFlow": false
+      "parameters": {
+        "url": "={{ $env.RSS_FEED_URL || 'https://hnrss.org/frontpage' }}"
+      },
+      "notes": "Reads latest articles from the configured RSS feed."
     },
     {
       "id": "0f2ce273-b0a1-8682-46d9-fdc0aaba08cf",
@@ -35,90 +57,115 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        64
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Skips items already processed in a prior run.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst staticData = this.getWorkflowStaticData('global');\nstaticData.seenRssLinks = staticData.seenRssLinks || {};\nconst fresh = [];\n\nfor (const item of items) {\n  const data = item.json || {};\n  const key = String(data.guid || data.link || data.title || '').trim();\n  if (!key || staticData.seenRssLinks[key]) {\n    continue;\n  }\n  staticData.seenRssLinks[key] = Date.now();\n  fresh.push({\n    json: {\n      itemId: key,\n      title: String(data.title || 'Untitled').trim(),\n      link: String(data.link || '').trim(),\n      snippet: String(data.contentSnippet || data.content || '').slice(0, 1500),\n      pubDate: String(data.pubDate || new Date().toISOString())\n    }\n  });\n}\n\nreturn fresh.slice(0, 5);"
+      },
+      "notes": "Filters out RSS items already processed in previous runs."
     },
     {
       "id": "de407c83-3d5e-af27-8328-c4395c62adf7",
       "name": "Draft Social Post",
       "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
+      "typeVersion": 1.4,
       "position": [
-        672,
-        64
+        700,
+        80
       ],
-      "parameters": {},
-      "notes": "Writes a social-ready post from the feed item. (needs: OpenAI API key)",
-      "notesInFlow": false
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Write a concise, engaging social media post summarizing the RSS article with a strong hook and link. Return plain text only."
+            },
+            {
+              "role": "user",
+              "content": "=Title: {{ $json.title }}\\nLink: {{ $json.link }}\\nSummary: {{ $json.snippet }}"
+            }
+          ]
+        }
+      },
+      "notes": "Drafts a social-ready post from the RSS item using OpenAI."
     },
     {
       "id": "f63a3a6b-0596-1ba3-6060-ef5d44ccde7d",
       "name": "Add to Approval Queue",
       "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
+      "typeVersion": 4.5,
       "position": [
-        979.9999999999999,
-        64
+        920,
+        80
       ],
-      "parameters": {},
-      "notes": "Appends the draft with a pending status. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_QUEUE_TAB || 'Social_Queue' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ItemId": "={{ $('De-duplicate Items').item.json.itemId }}",
+            "Title": "={{ $('De-duplicate Items').item.json.title }}",
+            "Link": "={{ $('De-duplicate Items').item.json.link }}",
+            "DraftPost": "={{ $json.message?.content || $json.text || '' }}",
+            "Status": "Pending"
+          }
+        }
+      },
+      "notes": "Appends drafted post to Google Sheets approval queue with Pending status."
     },
     {
       "id": "c08f64cb-6ff8-489d-88f9-b5c0218bb044",
       "name": "Notify Reviewer",
-      "type": "n8n-nodes-base.slack",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
-        979.9999999999999,
-        224
+        1140,
+        80
       ],
-      "parameters": {},
-      "notes": "Pings Slack that a new draft is ready to review. (needs: Slack webhook)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"📝 New RSS Social Draft Ready for Approval: {{ $('De-duplicate Items').item.json.title }}\\nLink: {{ $('De-duplicate Items').item.json.link }}\"}"
+      },
+      "notes": "Notifies reviewer on Slack that a new draft is waiting."
     },
     {
       "id": "d7df78fe-53b5-d3f0-9d84-5026f55cb284",
       "name": "Poll for Approvals",
       "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
+      "typeVersion": 4.5,
       "position": [
-        672,
-        224
+        40,
+        320
       ],
-      "parameters": {},
-      "notes": "Checks the sheet for rows marked Approved. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "7f0402dd-6a9d-d6e7-e003-756c9d3e1e05",
-      "name": "Mark as Published",
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
-      "position": [
-        364,
-        224
-      ],
-      "parameters": {},
-      "notes": "Updates the row's status once posted. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "f54fcf39-3506-79c5-b005-c2778a18f21f",
-      "name": "Schedule Check",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1,
-      "position": [
-        56,
-        224
-      ],
-      "parameters": {},
-      "notes": "Runs the approval-poll on a short interval.",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_QUEUE_TAB || 'Social_Queue' }}",
+          "mode": "name"
+        }
+      },
+      "notes": "Reads approval queue rows from Google Sheets."
     },
     {
       "id": "a30e0df9-ea97-b0e9-3272-1b1b4881358c",
@@ -126,12 +173,47 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        56,
-        384
+        260,
+        320
       ],
-      "parameters": {},
-      "notes": "Prepares the approved text for publishing.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((i) => i.json);\nconst approved = rows.filter((r) => String(r.Status || '').trim().toLowerCase() === 'approved');\n\nreturn approved.map((row) => ({\n  json: {\n    itemId: row.ItemId || '',\n    title: row.Title || '',\n    link: row.Link || '',\n    finalPost: String(row.DraftPost || '').trim(),\n    publishReady: Boolean(String(row.DraftPost || '').trim())\n  }\n}));"
+      },
+      "notes": "Filters rows marked Approved and formats post payload."
+    },
+    {
+      "id": "7f0402dd-6a9d-d6e7-e003-756c9d3e1e05",
+      "name": "Mark as Published",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_QUEUE_TAB || 'Social_Queue' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ItemId": "={{ $json.itemId }}",
+            "Title": "={{ $json.title }}",
+            "Link": "={{ $json.link }}",
+            "DraftPost": "={{ $json.finalPost }}",
+            "Status": "Published"
+          }
+        }
+      },
+      "notes": "Marks approved post as Published in Google Sheets."
     },
     {
       "id": "72633e70-916c-a667-66b7-2fd28be475d0",
@@ -139,25 +221,48 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        364,
-        384
+        700,
+        320
       ],
-      "parameters": {},
-      "notes": "Retries a failed publish once.",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Format for Posting').item.json.publishReady }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Verifies publish status before sending confirmation."
     },
     {
       "id": "3963ce89-cbcf-3b6a-07ea-219e10b3da5b",
       "name": "Publish Notification",
-      "type": "n8n-nodes-base.slack",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
-        672,
-        384
+        920,
+        320
       ],
-      "parameters": {},
-      "notes": "Confirms in Slack once a post goes live. (needs: Slack webhook)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"✅ Approved Social Post Published: {{ $('Format for Posting').item.json.title }}\"}"
+      },
+      "notes": "Confirms on Slack once approved post is marked published."
     },
     {
       "id": "5f6b3967-5e92-b041-9d03-de201362662c",
@@ -165,15 +270,43 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        979.9999999999999,
-        384
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs failed drafts or publishes.",
-      "notesInFlow": false
+      "notes": "Triggers when an execution error occurs."
+    },
+    {
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Log Scheduler Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"❌ RSS Social Scheduler Error | Node: {{ $json.execution?.lastNodeExecuted || 'Unknown' }} | Error: {{ $json.execution?.error?.message || 'Unknown error' }}\"}"
+      },
+      "notes": "Logs workflow errors to Slack."
     }
   ],
   "connections": {
+    "Schedule Check": {
+      "main": [
+        [
+          {
+            "node": "RSS Feed Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "RSS Feed Read": {
       "main": [
         [
@@ -233,28 +366,6 @@
       "main": [
         [
           {
-            "node": "Mark as Published",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Mark as Published": {
-      "main": [
-        [
-          {
-            "node": "Schedule Check",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Schedule Check": {
-      "main": [
-        [
-          {
             "node": "Format for Posting",
             "type": "main",
             "index": 0
@@ -263,6 +374,17 @@
       ]
     },
     "Format for Posting": {
+      "main": [
+        [
+          {
+            "node": "Mark as Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Published": {
       "main": [
         [
           {
@@ -284,11 +406,11 @@
         ]
       ]
     },
-    "Publish Notification": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Error Handler",
+            "node": "Log Scheduler Error",
             "type": "main",
             "index": 0
           }

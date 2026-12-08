@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/facebook-comment-to-messenger-lead-tagger\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Facebook Comment-to-Messenger Lead Tagger\nConnect credentials on OpenAI, Google Sheets, and Telegram nodes.\nUpdate FB_PAGE_ID, FB_PAGE_ACCESS_TOKEN, GOOGLE_SHEET_ID, and TELEGRAM_CHAT_ID before activating.",
+        "height": 120,
+        "width": 540
       }
     },
     {
@@ -22,12 +22,16 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Receives new-comment events from the Graph API.",
-      "notesInFlow": false
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fb-comment-lead-tagger",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "notes": "Receives comment webhook events from Meta Graph API."
     },
     {
       "id": "131c51e1-aee9-c1de-1a45-99032d0507cd",
@@ -35,12 +39,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Validates the webhook signature.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst payload = raw.body || raw;\nconst entry = payload.entry?.[0] || {};\nconst change = entry.changes?.[0] || {};\nconst val = change.value || {};\n\nconst commentId = String(val.comment_id || val.id || '');\nconst senderId = String(val.from?.id || '');\nconst senderName = String(val.from?.name || 'Commenter');\nconst message = String(val.message || '');\nconst pageId = String(entry.id || $env.FB_PAGE_ID || '');\n\nreturn [{\n  json: {\n    commentId,\n    senderId,\n    senderName,\n    message,\n    pageId,\n    rawPayload: payload\n  }\n}];"
+      },
+      "notes": "Normalizes comment webhook payload fields."
     },
     {
       "id": "7941c9ba-1fc6-bce6-121a-48a77899e9d1",
@@ -48,103 +53,38 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        672,
-        64
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Ignores comments made by the Page itself.",
-      "notesInFlow": false
-    },
-    {
-      "id": "b1bb36b3-4452-9832-4216-29ec5d98278d",
-      "name": "Classify Intent",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        979.9999999999999,
-        64
-      ],
-      "parameters": {},
-      "notes": "Tags the comment as pricing, complaint, or general interest. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "b0e18244-1877-67ed-ad77-b7d639e6d3a8",
-      "name": "Private Reply",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        979.9999999999999,
-        224
-      ],
-      "parameters": {},
-      "notes": "Sends a private reply to the commenter via Messenger. (needs: Facebook Page access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "173505c5-82ab-9ac7-97f7-facf1d862bac",
-      "name": "Public Acknowledgement",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Posts a short public reply thanking the commenter. (needs: Facebook Page access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "6c67d5ea-ff9a-7efa-952c-7e435bc09664",
-      "name": "Find Existing Row",
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
-      "position": [
-        364,
-        224
-      ],
-      "parameters": {},
-      "notes": "Checks whether this commenter already has a row. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "7f548b73-4a94-9476-11fb-edd6aaaabd94",
-      "name": "Upsert Lead Row",
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
-      "position": [
-        56,
-        224
-      ],
-      "parameters": {},
-      "notes": "Appends or updates the lead with its intent tag. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "65730237-c3e6-a667-5f42-b4cdb588a93a",
-      "name": "High-Intent Filter",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        56,
-        384
-      ],
-      "parameters": {},
-      "notes": "Branches on pricing/purchase-intent comments.",
-      "notesInFlow": false
-    },
-    {
-      "id": "e7dde3c0-660e-d26e-51bf-dbd2f0464026",
-      "name": "Notify Team",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        364,
-        384
-      ],
-      "parameters": {},
-      "notes": "Alerts the team about high-intent comments. (needs: Telegram bot token)",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.senderId }}",
+              "rightValue": "={{ $json.pageId }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.message }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Skips comments authored by the Page itself or empty messages."
     },
     {
       "id": "1132b726-da12-5f4c-a947-18490940c6ec",
@@ -152,12 +92,197 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        672,
-        384
+        700,
+        80
       ],
-      "parameters": {},
-      "notes": "Avoids re-processing edited comments repeatedly.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst key = `${item.commentId}::${item.message}`;\nconst staticData = this.getWorkflowStaticData('global');\nstaticData.seenComments = staticData.seenComments || {};\nconst now = Date.now();\n\nif (staticData.seenComments[key] && (now - staticData.seenComments[key]) < 300000) {\n  return [];\n}\n\nstaticData.seenComments[key] = now;\nreturn [{ json: item }];"
+      },
+      "notes": "Prevents duplicate or rapid re-processing of the same comment."
+    },
+    {
+      "id": "b1bb36b3-4452-9832-4216-29ec5d98278d",
+      "name": "Classify Intent",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        80
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Classify the Facebook comment intent into one tag: \"pricing\", \"complaint\", or \"general\". Return strict JSON: {\"intent\": \"pricing|complaint|general\", \"reason\": \"short phrase\"}."
+            },
+            {
+              "role": "user",
+              "content": "=Commenter: {{ $json.senderName }}\\nComment: {{ $json.message }}"
+            }
+          ]
+        }
+      },
+      "notes": "Classifies comment intent into pricing, complaint, or general."
+    },
+    {
+      "id": "b0e18244-1877-67ed-ad77-b7d639e6d3a8",
+      "name": "Private Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $('Rate Limit Guard').item.json.pageId || $env.FB_PAGE_ID || 'me' }}/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{ $env.FB_PAGE_ACCESS_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"recipient\":{\"comment_id\":\"{{ $('Rate Limit Guard').item.json.commentId }}\"},\"message\":{\"text\":\"Hi {{ $('Rate Limit Guard').item.json.senderName }}, thanks for commenting! We sent you more details here.\"}}"
+      },
+      "notes": "Sends a Messenger private reply linked to the comment ID."
+    },
+    {
+      "id": "173505c5-82ab-9ac7-97f7-facf1d862bac",
+      "name": "Public Acknowledgement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $('Rate Limit Guard').item.json.commentId }}/comments",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{ $env.FB_PAGE_ACCESS_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"message\":\"Thanks {{ $('Rate Limit Guard').item.json.senderName }}! We just sent you a message.\"}"
+      },
+      "notes": "Posts a public reply thanking the commenter."
+    },
+    {
+      "id": "6c67d5ea-ff9a-7efa-952c-7e435bc09664",
+      "name": "Find Existing Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        40,
+        320
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_TAB || 'Leads' }}",
+          "mode": "name"
+        }
+      },
+      "notes": "Reads existing lead rows from Google Sheets."
+    },
+    {
+      "id": "7f548b73-4a94-9476-11fb-edd6aaaabd94",
+      "name": "Upsert Lead Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        320
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_TAB || 'Leads' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "SenderId": "={{ $('Rate Limit Guard').item.json.senderId }}",
+            "SenderName": "={{ $('Rate Limit Guard').item.json.senderName }}",
+            "CommentId": "={{ $('Rate Limit Guard').item.json.commentId }}",
+            "Message": "={{ $('Rate Limit Guard').item.json.message }}",
+            "Intent": "={{ $('Classify Intent').item.json.message?.content || $('Classify Intent').item.json.text || 'general' }}"
+          }
+        }
+      },
+      "notes": "Appends or updates lead row with intent tag in Google Sheets."
+    },
+    {
+      "id": "65730237-c3e6-a667-5f42-b4cdb588a93a",
+      "name": "High-Intent Filter",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        480,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Classify Intent').item.json.message?.content || $('Classify Intent').item.json.text || '' }}",
+              "rightValue": "pricing",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        }
+      },
+      "notes": "Checks whether comment indicates pricing or purchase intent."
+    },
+    {
+      "id": "e7dde3c0-660e-d26e-51bf-dbd2f0464026",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        700,
+        320
+      ],
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || '' }}",
+        "text": "=🔥 High-Intent Comment Lead\\nName: {{ $('Rate Limit Guard').item.json.senderName }}\\nComment: {{ $('Rate Limit Guard').item.json.message }}\\nIntent: {{ $('Classify Intent').item.json.message?.content || $('Classify Intent').item.json.text || 'pricing' }}"
+      },
+      "notes": "Alerts sales/support team on Telegram for high-intent leads."
     },
     {
       "id": "03ccd1d1-61bd-f43b-654d-ace0e939a48f",
@@ -165,12 +290,43 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        979.9999999999999,
-        384
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs failed replies for review. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "notes": "Triggers on workflow errors."
+    },
+    {
+      "id": "8c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+      "name": "Log Comment Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ERROR_TAB || 'Errors' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "FB Comment-to-Messenger Lead Tagger",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Logs workflow errors into Google Sheets."
     }
   ],
   "connections": {
@@ -197,6 +353,17 @@
       ]
     },
     "Filter Own Comments": {
+      "main": [
+        [
+          {
+            "node": "Rate Limit Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit Guard": {
       "main": [
         [
           {
@@ -273,22 +440,11 @@
         ]
       ]
     },
-    "Notify Team": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Rate Limit Guard",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Rate Limit Guard": {
-      "main": [
-        [
-          {
-            "node": "Error Handler",
+            "node": "Log Comment Error",
             "type": "main",
             "index": 0
           }

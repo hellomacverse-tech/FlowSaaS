@@ -7,27 +7,39 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/ai-support-ticket-triage\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — AI Support Ticket Triage\nConnect credentials on Gmail, OpenAI, Airtable, and Telegram nodes.\nUpdate AIRTABLE_BASE_ID and TELEGRAM_CHAT_ID before activating.",
+        "height": 120,
+        "width": 520
       }
     },
     {
       "id": "fa7fad30-071a-e32f-4ead-029cf4da9534",
       "name": "Gmail Trigger",
       "type": "n8n-nodes-base.gmailTrigger",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Watches the support inbox for new emails. (needs: Gmail OAuth)",
-      "notesInFlow": false
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ]
+        }
+      },
+      "notes": "Watches support inbox for new incoming emails."
     },
     {
       "id": "691ba76a-7be4-2674-749a-b5c282189a23",
@@ -35,103 +47,64 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Cleans quoted text and signatures from the email body.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const msg = $input.first().json;\nconst rawText = String(msg.text || msg.snippet || msg.html || '');\nconst cleanedBody = rawText\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/^>.*$/gm, '')\n  .replace(/On .* wrote:[\\s\\S]*$/m, '')\n  .replace(/--[\\s\\S]*$/m, '')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nreturn [{\n  json: {\n    ...msg,\n    subject: msg.subject || '(No Subject)',\n    senderEmail: msg.from?.value?.[0]?.address || msg.from || '',\n    cleanedBody\n  }\n}];"
+      },
+      "notes": "Cleans quoted replies, signatures, and extra whitespace from email body."
     },
     {
       "id": "8e0ff701-d027-b3bb-0ec2-d9c79d88578e",
       "name": "Classify Ticket",
       "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
+      "typeVersion": 1.4,
       "position": [
-        672,
-        64
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Returns priority, category, and a one-line summary. (needs: OpenAI API key)",
-      "notesInFlow": false
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "You classify customer support tickets. Return strict JSON with keys: priority (\"Urgent\", \"High\", \"Normal\", or \"Low\"), category (\"billing\", \"technical\", or \"general\"), and summary (one concise sentence)."
+            },
+            {
+              "role": "user",
+              "content": "=Subject: {{ $json.subject }}\nFrom: {{ $json.senderEmail }}\nBody: {{ $json.cleanedBody }}"
+            }
+          ]
+        }
+      },
+      "notes": "Classifies priority, category, and one-line summary using OpenAI."
     },
     {
       "id": "bb06f2c8-e9a9-2a23-c0b0-859ca158d87b",
       "name": "Find Existing Customer",
       "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
+      "typeVersion": 2.1,
       "position": [
-        979.9999999999999,
-        64
+        700,
+        80
       ],
-      "parameters": {},
-      "notes": "Looks up the sender in your customer base. (needs: Airtable personal access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "3199b09e-3efe-bd98-d544-0f098d88ef77",
-      "name": "Create Ticket Record",
-      "type": "n8n-nodes-base.airtable",
-      "typeVersion": 2,
-      "position": [
-        979.9999999999999,
-        224
-      ],
-      "parameters": {},
-      "notes": "Logs the ticket with priority and category. (needs: Airtable personal access token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "90c6d167-6e94-04af-b41f-0bf5cafcef23",
-      "name": "Priority Filter",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Branches on High/Urgent priority tickets.",
-      "notesInFlow": false
-    },
-    {
-      "id": "8fb32693-4ad1-87a3-eca1-3ec379533c17",
-      "name": "Urgent Alert",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        364,
-        224
-      ],
-      "parameters": {},
-      "notes": "Pings the on-call channel for urgent tickets. (needs: Telegram bot token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "fde371b0-77b3-b0ca-0c0b-e0802ce9b213",
-      "name": "Auto-Acknowledge",
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2,
-      "position": [
-        56,
-        224
-      ],
-      "parameters": {},
-      "notes": "Sends a \"we got your message\" reply with an estimated response time. (needs: Gmail OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "75b5d7f0-0588-1a30-246b-c587bdd23f73",
-      "name": "Category Router",
-      "type": "n8n-nodes-base.switch",
-      "typeVersion": 3,
-      "position": [
-        56,
-        384
-      ],
-      "parameters": {},
-      "notes": "Routes billing, technical, and general tickets differently.",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_CUSTOMERS_TABLE || 'Customers' }}",
+          "mode": "id"
+        },
+        "filterByFormula": "={Email} = '{{ $('Extract Email Body').item.json.senderEmail }}'"
+      },
+      "notes": "Looks up sender in Airtable Customers table."
     },
     {
       "id": "6af06cb1-c21e-b6e9-78b4-b7b15f9b7832",
@@ -139,12 +112,13 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        384
+        920,
+        80
       ],
-      "parameters": {},
-      "notes": "Flags likely duplicate tickets from the same thread.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const emailData = $('Extract Email Body').first().json;\nconst aiRaw = $input.first().json.message?.content || $input.first().json.text || '{}';\nlet parsed = {};\ntry {\n  parsed = JSON.parse(String(aiRaw).replace(/```json|```/g, '').trim());\n} catch (e) {\n  parsed = { priority: 'Normal', category: 'general', summary: emailData.cleanedBody.slice(0, 140) };\n}\n\nconst key = `${emailData.threadId || emailData.subject}::${emailData.senderEmail}`;\nconst staticData = this.getWorkflowStaticData('global');\nstaticData.seenTickets = staticData.seenTickets || {};\nconst isDuplicate = Boolean(staticData.seenTickets[key]);\nstaticData.seenTickets[key] = Date.now();\n\nreturn [{\n  json: {\n    ...emailData,\n    priority: parsed.priority || 'Normal',\n    category: String(parsed.category || 'general').toLowerCase(),\n    summary: parsed.summary || emailData.cleanedBody.slice(0, 140),\n    isDuplicate\n  }\n}];"
+      },
+      "notes": "Parses AI classification and flags duplicate tickets per thread/sender."
     },
     {
       "id": "73885157-6388-16dd-4359-b3f19d50fa9d",
@@ -152,38 +126,215 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        672,
-        384
+        1140,
+        80
       ],
-      "parameters": {},
-      "notes": "Records the SLA clock start time on the ticket.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst now = new Date();\nconst slaMinutes = data.priority === 'Urgent' ? 15 : data.priority === 'High' ? 60 : 240;\nconst slaDueAt = new Date(now.getTime() + slaMinutes * 60000).toISOString();\n\nreturn [{\n  json: {\n    ...data,\n    slaStartedAt: now.toISOString(),\n    slaMinutes,\n    slaDueAt\n  }\n}];"
+      },
+      "notes": "Sets SLA start time and response deadline based on priority."
+    },
+    {
+      "id": "3199b09e-3efe-bd98-d544-0f098d88ef77",
+      "name": "Create Ticket Record",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1360,
+        80
+      ],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_TICKETS_TABLE || 'Tickets' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Subject": "={{ $json.subject }}",
+            "Sender": "={{ $json.senderEmail }}",
+            "Priority": "={{ $json.priority }}",
+            "Category": "={{ $json.category }}",
+            "Summary": "={{ $json.summary }}",
+            "Duplicate": "={{ $json.isDuplicate ? 'Yes' : 'No' }}",
+            "SLA_Due_At": "={{ $json.slaDueAt }}"
+          }
+        }
+      },
+      "notes": "Logs ticket record into Airtable Tickets table."
+    },
+    {
+      "id": "90c6d167-6e94-04af-b41f-0bf5cafcef23",
+      "name": "Priority Filter",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('SLA Timer Start').item.json.priority }}",
+              "rightValue": "Urgent",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        }
+      },
+      "notes": "Checks if ticket priority is Urgent."
+    },
+    {
+      "id": "8fb32693-4ad1-87a3-eca1-3ec379533c17",
+      "name": "Urgent Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1800,
+        80
+      ],
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || '' }}",
+        "text": "=🚨 URGENT Ticket ({{ $('SLA Timer Start').item.json.category }})\nFrom: {{ $('SLA Timer Start').item.json.senderEmail }}\nSubject: {{ $('SLA Timer Start').item.json.subject }}\nSummary: {{ $('SLA Timer Start').item.json.summary }}\nSLA Due: {{ $('SLA Timer Start').item.json.slaDueAt }}"
+      },
+      "notes": "Sends urgent alert message to Telegram."
+    },
+    {
+      "id": "fde371b0-77b3-b0ca-0c0b-e0802ce9b213",
+      "name": "Auto-Acknowledge",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        40,
+        320
+      ],
+      "parameters": {
+        "sendTo": "={{ $('SLA Timer Start').item.json.senderEmail }}",
+        "subject": "=Re: {{ $('SLA Timer Start').item.json.subject }}",
+        "emailType": "text",
+        "message": "=Hi,\n\nWe received your support request regarding \"{{ $('SLA Timer Start').item.json.subject }}\".\nEstimated initial response time: within {{ $('SLA Timer Start').item.json.slaMinutes }} minutes.\n\nBest regards,\nSupport Team"
+      },
+      "notes": "Sends automated acknowledgement email with estimated response window."
+    },
+    {
+      "id": "75b5d7f0-0588-1a30-246b-c587bdd23f73",
+      "name": "Category Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        260,
+        320
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('SLA Timer Start').item.json.category }}",
+                    "rightValue": "billing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Billing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('SLA Timer Start').item.json.category }}",
+                    "rightValue": "technical",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Technical"
+            }
+          ]
+        },
+        "fallbackOutput": "extra"
+      },
+      "notes": "Routes tickets by billing, technical, or general category."
     },
     {
       "id": "1dca1c3f-387d-626d-69db-53a5f88dd954",
       "name": "Sentiment Flag",
       "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
+      "typeVersion": 1.4,
       "position": [
-        979.9999999999999,
-        384
+        500,
+        320
       ],
-      "parameters": {},
-      "notes": "Flags tickets with strongly negative sentiment for review. (needs: OpenAI API key)",
-      "notesInFlow": false
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Analyze the customer message sentiment. Reply with ONLY one word: NEGATIVE, NEUTRAL, or POSITIVE."
+            },
+            {
+              "role": "user",
+              "content": "={{ $('SLA Timer Start').item.json.cleanedBody }}"
+            }
+          ]
+        }
+      },
+      "notes": "Detects if ticket sentiment is negative."
     },
     {
       "id": "6eca8911-f51d-699b-6ae7-dc781743c8d9",
       "name": "Escalation Alert",
       "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
+      "typeVersion": 1.2,
       "position": [
-        979.9999999999999,
-        544
+        740,
+        320
       ],
-      "parameters": {},
-      "notes": "Separately alerts on negative-sentiment tickets. (needs: Telegram bot token)",
-      "notesInFlow": false
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || '' }}",
+        "text": "=⚠️ Escalation / Sentiment Check ({{ $('SLA Timer Start').item.json.category }})\nFrom: {{ $('SLA Timer Start').item.json.senderEmail }}\nSubject: {{ $('SLA Timer Start').item.json.subject }}\nSentiment: {{ $json.message?.content || $json.text || 'N/A' }}"
+      },
+      "notes": "Sends routing/sentiment update to Telegram."
     },
     {
       "id": "387be9da-c28b-d8f9-d6df-e9c43506af47",
@@ -191,12 +342,43 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        672,
-        544
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs classification or logging failures. (needs: Airtable personal access token)",
-      "notesInFlow": false
+      "notes": "Triggers on workflow errors."
+    },
+    {
+      "id": "4b7c2d1e-8f9a-4c3b-9e2d-1a5f6b7c8d9e",
+      "name": "Log Triage Error",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_BASE_ID || 'appXXXXXXXXXXXXXX' }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $env.AIRTABLE_ERRORS_TABLE || 'Workflow_Errors' }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "AI Support Ticket Triage",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Logs workflow failures to Airtable."
     }
   ],
   "connections": {
@@ -234,6 +416,28 @@
       ]
     },
     "Find Existing Customer": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Detection": {
+      "main": [
+        [
+          {
+            "node": "SLA Timer Start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SLA Timer Start": {
       "main": [
         [
           {
@@ -292,26 +496,18 @@
       "main": [
         [
           {
-            "node": "Duplicate Detection",
+            "node": "Sentiment Flag",
             "type": "main",
             "index": 0
           }
-        ]
-      ]
-    },
-    "Duplicate Detection": {
-      "main": [
+        ],
         [
           {
-            "node": "SLA Timer Start",
+            "node": "Sentiment Flag",
             "type": "main",
             "index": 0
           }
-        ]
-      ]
-    },
-    "SLA Timer Start": {
-      "main": [
+        ],
         [
           {
             "node": "Sentiment Flag",
@@ -332,11 +528,11 @@
         ]
       ]
     },
-    "Escalation Alert": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Error Handler",
+            "node": "Log Triage Error",
             "type": "main",
             "index": 0
           }

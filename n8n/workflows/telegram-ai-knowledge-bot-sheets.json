@@ -7,118 +7,30 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/telegram-ai-knowledge-bot-sheets\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Telegram AI Knowledge Bot Answering from Your Google Sheets FAQ\\nConnect credentials on Telegram Trigger, Google Sheets, OpenAI, and Telegram Send nodes.\\nUpdate GOOGLE_SHEET_ID, GOOGLE_SHEET_FAQ_TAB, GOOGLE_SHEET_UNANSWERED_TAB, and SUPPORT_CONTACT before activating.",
+        "height": 120,
+        "width": 620
       }
     },
     {
       "id": "0676dd61-d44a-cb68-2d1b-c0d37b9734c2",
       "name": "Telegram Trigger",
       "type": "n8n-nodes-base.telegramTrigger",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Receives incoming messages to the bot. (needs: Telegram bot token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "67cbdb9c-fe9c-a6cb-df5b-a96cfcb2229a",
-      "name": "Load FAQ Sheet",
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
-      "position": [
-        364,
-        64
-      ],
-      "parameters": {},
-      "notes": "Reads the current FAQ question/answer pairs. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "4ff75fc5-04ee-3e72-e20d-37a0778ad733",
-      "name": "Find Best Match",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
-      "position": [
-        672,
-        64
-      ],
-      "parameters": {},
-      "notes": "Matches the question to the closest FAQ entry and paraphrases the answer. (needs: OpenAI API key)",
-      "notesInFlow": false
-    },
-    {
-      "id": "190a4111-cd97-291b-f671-883147910dca",
-      "name": "Confidence Check",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        979.9999999999999,
-        64
-      ],
-      "parameters": {},
-      "notes": "Branches when no FAQ entry is a close enough match.",
-      "notesInFlow": false
-    },
-    {
-      "id": "9fbd06c1-385f-c6be-392f-4e52e106a79e",
-      "name": "Send Answer",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        979.9999999999999,
-        224
-      ],
-      "parameters": {},
-      "notes": "Replies with the matched answer. (needs: Telegram bot token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "2634747c-61d3-e24a-7814-d3973fdedc57",
-      "name": "Send Fallback",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        672,
-        224
-      ],
-      "parameters": {},
-      "notes": "Replies with a fallback message and a human-contact option. (needs: Telegram bot token)",
-      "notesInFlow": false
-    },
-    {
-      "id": "25ef793b-3f7f-0fba-36e7-871e462bdf47",
-      "name": "Log Unanswered Question",
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
-      "position": [
-        364,
-        224
-      ],
-      "parameters": {},
-      "notes": "Logs questions the bot couldn't confidently answer. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
-    },
-    {
-      "id": "f9a0222e-9bd0-8353-fc90-02480f6f3742",
-      "name": "Cache Sheet Read",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        56,
-        224
-      ],
-      "parameters": {},
-      "notes": "Caches the FAQ sheet for a few minutes to reduce API calls.",
-      "notesInFlow": false
+      "parameters": {
+        "updates": [
+          "message"
+        ]
+      },
+      "notes": "Receives incoming Telegram messages for the knowledge bot."
     },
     {
       "id": "67a36bf6-dc70-fdf8-83c5-c0ff3c0d3f66",
@@ -126,12 +38,171 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        56,
-        384
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Caps replies per user per minute.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const msg = $input.first().json.message || $input.first().json;\nconst chatId = String(msg.chat?.id || '');\nconst userId = String(msg.from?.id || chatId || 'anonymous');\nconst question = String(msg.text || '').trim();\nconst staticData = this.getWorkflowStaticData('global');\nstaticData.userTimestamps = staticData.userTimestamps || {};\nconst now = Date.now();\nconst windowMs = 60000;\nconst maxPerMinute = Number($env.BOT_RATE_LIMIT_PER_MIN || 10);\n\nif (!question) {\n  return [];\n}\n\nconst recent = (staticData.userTimestamps[userId] || []).filter((t) => now - t < windowMs);\nif (recent.length >= maxPerMinute) {\n  return [];\n}\nrecent.push(now);\nstaticData.userTimestamps[userId] = recent;\n\nreturn [{\n  json: {\n    chatId,\n    userId,\n    question\n  }\n}];"
+      },
+      "notes": "Caps incoming requests per user per minute to prevent spam or abuse."
+    },
+    {
+      "id": "67cbdb9c-fe9c-a6cb-df5b-a96cfcb2229a",
+      "name": "Load FAQ Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        80
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_FAQ_TAB || 'FAQ' }}",
+          "mode": "name"
+        }
+      },
+      "notes": "Reads FAQ question and answer rows from Google Sheets."
+    },
+    {
+      "id": "f9a0222e-9bd0-8353-fc90-02480f6f3742",
+      "name": "Cache Sheet Read",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const triggerData = $('Rate Limit Guard').first().json;\nconst rows = $input.all().map((i) => i.json);\nconst staticData = this.getWorkflowStaticData('global');\nconst ttlMs = Number($env.FAQ_CACHE_TTL_MS || 300000);\nconst now = Date.now();\n\nif (rows.length > 0) {\n  staticData.faqCache = {\n    cachedAt: now,\n    entries: rows\n  };\n}\n\nconst cacheValid = staticData.faqCache && (now - staticData.faqCache.cachedAt < ttlMs);\nconst faqEntries = cacheValid ? staticData.faqCache.entries : rows;\n\nreturn [{\n  json: {\n    chatId: triggerData.chatId,\n    userId: triggerData.userId,\n    question: triggerData.question,\n    faqContext: JSON.stringify(faqEntries.slice(0, 100))\n  }\n}];"
+      },
+      "notes": "Caches FAQ rows briefly in workflow static data and attaches the user question."
+    },
+    {
+      "id": "4ff75fc5-04ee-3e72-e20d-37a0778ad733",
+      "name": "Find Best Match",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        920,
+        80
+      ],
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "You are a helpful support knowledge assistant. Given FAQ entries and a user question, find the closest match and reply strictly in JSON format: {\"matched\": boolean, \"confidence\": number, \"answer\": string}. Set confidence between 0 and 1. Only set matched=true with confidence >= 0.65 if the FAQ clearly answers the question."
+            },
+            {
+              "role": "user",
+              "content": "=Question: {{ $json.question }}\\nFAQ Entries: {{ $json.faqContext }}"
+            }
+          ]
+        }
+      },
+      "notes": "Matches the user question to the closest FAQ entry using OpenAI."
+    },
+    {
+      "id": "190a4111-cd97-291b-f671-883147910dca",
+      "name": "Confidence Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1140,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ (() => { const raw = $json.message?.content || $json.text || '{}'; try { const p = JSON.parse(raw.replace(/```json|```/g, '').trim()); return Boolean(p.matched && Number(p.confidence || 0) >= 0.65); } catch { return false; } })() }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Routes confident FAQ matches to Send Answer and low-confidence queries to fallback."
+    },
+    {
+      "id": "9fbd06c1-385f-c6be-392f-4e52e106a79e",
+      "name": "Send Answer",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        80
+      ],
+      "parameters": {
+        "chatId": "={{ $('Cache Sheet Read').item.json.chatId }}",
+        "text": "={{ (() => { const raw = $('Find Best Match').item.json.message?.content || $('Find Best Match').item.json.text || ''; try { const p = JSON.parse(raw.replace(/```json|```/g, '').trim()); return p.answer || raw; } catch { return raw; } })() }}"
+      },
+      "notes": "Sends the matched FAQ answer back to the user on Telegram."
+    },
+    {
+      "id": "2634747c-61d3-e24a-7814-d3973fdedc57",
+      "name": "Send Fallback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        40,
+        320
+      ],
+      "parameters": {
+        "chatId": "={{ $('Cache Sheet Read').item.json.chatId }}",
+        "text": "=I could not find a confident answer in our FAQ for that question. Please reach out to our team: {{ $env.SUPPORT_CONTACT || 'support@example.com' }}"
+      },
+      "notes": "Sends a fallback message with human contact info when no confident FAQ match is found."
+    },
+    {
+      "id": "25ef793b-3f7f-0fba-36e7-871e462bdf47",
+      "name": "Log Unanswered Question",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        320
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_UNANSWERED_TAB || 'Unanswered_FAQ' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "UserId": "={{ $('Cache Sheet Read').item.json.userId }}",
+            "ChatId": "={{ $('Cache Sheet Read').item.json.chatId }}",
+            "Question": "={{ $('Cache Sheet Read').item.json.question }}",
+            "LoggedAt": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "notes": "Logs unanswered questions to Google Sheets so FAQ entries can be expanded."
     },
     {
       "id": "75fc168e-f0c9-0241-14b5-b5f01bc756dd",
@@ -139,16 +210,58 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        364,
-        384
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs failures reading the sheet or calling the AI. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "notes": "Triggers when an execution error occurs."
+    },
+    {
+      "id": "5e6f7a8b-9c0d-1e2f-3a4b-5c6d7e8f9a0b",
+      "name": "Log Knowledge Bot Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ERROR_TAB || 'Errors' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "Telegram AI Knowledge Bot Sheets",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Logs workflow errors to Google Sheets."
     }
   ],
   "connections": {
     "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Rate Limit Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit Guard": {
       "main": [
         [
           {
@@ -160,6 +273,17 @@
       ]
     },
     "Load FAQ Sheet": {
+      "main": [
+        [
+          {
+            "node": "Cache Sheet Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache Sheet Read": {
       "main": [
         [
           {
@@ -189,11 +313,7 @@
             "type": "main",
             "index": 0
           }
-        ]
-      ]
-    },
-    "Send Answer": {
-      "main": [
+        ],
         [
           {
             "node": "Send Fallback",
@@ -214,33 +334,11 @@
         ]
       ]
     },
-    "Log Unanswered Question": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Cache Sheet Read",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Cache Sheet Read": {
-      "main": [
-        [
-          {
-            "node": "Rate Limit Guard",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Rate Limit Guard": {
-      "main": [
-        [
-          {
-            "node": "Error Handler",
+            "node": "Log Knowledge Bot Error",
             "type": "main",
             "index": 0
           }

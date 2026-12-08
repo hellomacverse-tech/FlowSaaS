@@ -7,13 +7,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        0,
-        -140
+        -220,
+        -160
       ],
       "parameters": {
-        "content": "FlowSaaS v1.0.0 — setup guide: http://localhost:3000/workflows/website-form-lead-enrichment-alerts\n\nConnect your own credentials in each node marked with a warning icon. No credentials are included in this file.",
-        "height": 100,
-        "width": 460
+        "content": "FlowSaaS v1.0.0 — Website Form Lead Enrichment & Instant Telegram/Slack Alerts\\nConnect credentials on OpenAI, Google Sheets, and Telegram nodes.\\nUpdate GOOGLE_SHEET_ID, TELEGRAM_CHAT_ID, and SLACK_WEBHOOK_URL before activating.",
+        "height": 120,
+        "width": 600
       }
     },
     {
@@ -22,12 +22,16 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        56,
-        64
+        40,
+        80
       ],
-      "parameters": {},
-      "notes": "Receives the form submission as JSON.",
-      "notesInFlow": false
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "website-form-lead-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "notes": "Receives website form submissions as JSON payload."
     },
     {
       "id": "2684f237-2510-bf50-05f5-71313af1da26",
@@ -35,90 +39,154 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        364,
-        64
+        260,
+        80
       ],
-      "parameters": {},
-      "notes": "Checks required fields are present.",
-      "notesInFlow": false
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst data = raw.body || raw;\nconst name = String(data.name || data.fullName || '').trim();\nconst email = String(data.email || '').trim();\nconst phone = String(data.phone || '').trim();\nconst message = String(data.message || data.inquiry || '').trim();\nconst source = String(data.source || data.page || 'website-form').trim();\n\nconst hasEmail = email.includes('@') && email.includes('.');\nconst isValid = Boolean((name || email) && (hasEmail || phone || message));\n\nreturn [{\n  json: {\n    isValid,\n    name: name || 'Website Lead',\n    email,\n    phone,\n    message,\n    source,\n    receivedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "notes": "Validates required lead fields and normalizes incoming form payload."
     },
     {
       "id": "ea1cf191-d52b-7271-bb10-19d2b0c9b6b7",
       "name": "Enrich & Score",
       "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1,
+      "typeVersion": 1.4,
       "position": [
-        672,
-        64
+        480,
+        80
       ],
-      "parameters": {},
-      "notes": "Summarizes intent and assigns an urgency score. (needs: OpenAI API key)",
-      "notesInFlow": false
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "Analyze this inbound website lead and reply strictly in JSON: {\"intent\": \"short intent summary\", \"urgencyScore\": number_0_to_100, \"recommendedAction\": \"short next step\"}."
+            },
+            {
+              "role": "user",
+              "content": "=Name: {{ $json.name }}\\nEmail: {{ $json.email }}\\nPhone: {{ $json.phone }}\\nSource: {{ $json.source }}\\nMessage: {{ $json.message }}"
+            }
+          ]
+        }
+      },
+      "notes": "Summarizes lead intent and assigns a 0-100 urgency score via OpenAI."
     },
     {
       "id": "3ef86c34-26d5-89f1-6911-b7f882f9d8af",
       "name": "Log to Sheet",
       "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4,
+      "typeVersion": 4.5,
       "position": [
-        979.9999999999999,
-        64
+        700,
+        80
       ],
-      "parameters": {},
-      "notes": "Appends the enriched lead to your tracking sheet. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_LEADS_TAB || 'Form_Leads' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $('Validate Payload').item.json.name }}",
+            "Email": "={{ $('Validate Payload').item.json.email }}",
+            "Phone": "={{ $('Validate Payload').item.json.phone }}",
+            "Source": "={{ $('Validate Payload').item.json.source }}",
+            "Message": "={{ $('Validate Payload').item.json.message }}",
+            "Enrichment": "={{ $json.message?.content || $json.text || '' }}",
+            "ReceivedAt": "={{ $('Validate Payload').item.json.receivedAt }}"
+          }
+        }
+      },
+      "notes": "Appends enriched form lead row to Google Sheets."
     },
     {
       "id": "82243ae7-ccd5-53b5-28ce-47616974bb21",
       "name": "Urgency Filter",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
+      "typeVersion": 2.2,
       "position": [
-        979.9999999999999,
-        224
+        920,
+        80
       ],
-      "parameters": {},
-      "notes": "Branches high-urgency leads to immediate alerting.",
-      "notesInFlow": false
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ (() => { const raw = $('Enrich & Score').item.json.message?.content || $('Enrich & Score').item.json.text || ''; const m = String(raw).match(/\"urgencyScore\"\\s*:\\s*(\\d+)/i); const score = m ? Number(m[1]) : 0; return score >= Number($env.URGENCY_THRESHOLD || 70); })() }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notes": "Checks whether the lead urgency score meets the immediate-alert threshold."
     },
     {
       "id": "0501c8a9-2236-166c-49d2-d41d10e523b7",
       "name": "Telegram Alert",
       "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
+      "typeVersion": 1.2,
       "position": [
-        672,
-        224
+        1140,
+        80
       ],
-      "parameters": {},
-      "notes": "Sends an instant alert for urgent leads. (needs: Telegram bot token)",
-      "notesInFlow": false
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID || '' }}",
+        "text": "=🚨 Urgent Website Lead\\nName: {{ $('Validate Payload').item.json.name }}\\nEmail: {{ $('Validate Payload').item.json.email }}\\nPhone: {{ $('Validate Payload').item.json.phone }}\\nMessage: {{ $('Validate Payload').item.json.message }}\\nAI: {{ $('Enrich & Score').item.json.message?.content || $('Enrich & Score').item.json.text || '' }}"
+      },
+      "notes": "Sends instant Telegram alert for high-urgency leads."
     },
     {
       "id": "5c70b23c-4027-4d6f-f928-98126301386a",
       "name": "Slack Alert",
-      "type": "n8n-nodes-base.slack",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
-        364,
-        224
+        40,
+        320
       ],
-      "parameters": {},
-      "notes": "Posts a summary to your team's Slack channel. (needs: Slack webhook)",
-      "notesInFlow": false
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL || 'https://hooks.slack.com/services/REPLACE/ME/HERE' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"📩 New Form Lead: {{ $('Validate Payload').item.json.name }} ({{ $('Validate Payload').item.json.email || $('Validate Payload').item.json.phone }}) | {{ $('Validate Payload').item.json.message }}\"}"
+      },
+      "notes": "Posts lead summary to Slack webhook."
     },
     {
       "id": "62d63bc7-9770-4ea0-a8eb-7b6a630e0be3",
       "name": "Confirmation Response",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
-        56,
-        224
+        260,
+        320
       ],
-      "parameters": {},
-      "notes": "Returns a JSON success response to the form tool.",
-      "notesInFlow": false
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true,\"status\":\"received\",\"lead\":\"{{ $('Validate Payload').item.json.name }}\"}"
+      },
+      "notes": "Returns a clean JSON confirmation response to the form webhook caller."
     },
     {
       "id": "5d41d5d6-7519-6835-bce5-9dbaa7e23c5c",
@@ -126,12 +194,43 @@
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
       "position": [
-        56,
-        384
+        40,
+        540
       ],
       "parameters": {},
-      "notes": "Logs failed enrichments for review. (needs: Google Sheets OAuth)",
-      "notesInFlow": false
+      "notes": "Triggers when an execution error occurs."
+    },
+    {
+      "id": "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c",
+      "name": "Log Form Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        280,
+        540
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID || '' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ERROR_TAB || 'Errors' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Workflow": "Website Form Lead Enrichment Alerts",
+            "Node": "={{ $json.execution?.lastNodeExecuted || 'Unknown' }}",
+            "Error": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          }
+        }
+      },
+      "notes": "Logs failed form enrichments or alerts to Google Sheets."
     }
   ],
   "connections": {
@@ -187,6 +286,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Slack Alert",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -212,11 +318,11 @@
         ]
       ]
     },
-    "Confirmation Response": {
+    "Error Handler": {
       "main": [
         [
           {
-            "node": "Error Handler",
+            "node": "Log Form Error",
             "type": "main",
             "index": 0
           }
