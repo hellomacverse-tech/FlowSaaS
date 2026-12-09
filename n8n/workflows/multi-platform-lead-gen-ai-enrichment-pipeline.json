@@ -1,0 +1,1784 @@
+{
+  "name": "Multi-Platform Lead Gen & AI Enrichment Pipeline",
+  "nodes": [
+    {
+      "id": "webhook_-_lead_gen_request",
+      "name": "Webhook - Lead Gen Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-gen-pipeline",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": false
+        }
+      },
+      "notesInFlow": true,
+      "notes": "Entry point. Accepts JSON payload described in STAGE 1 of the spec."
+    },
+    {
+      "id": "validate_payload",
+      "name": "Validate Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 1: Validate incoming webhook payload\nconst body = $input.first().json.body || $input.first().json;\n\nconst required = ['target_niche', 'target_platform', 'target_location'];\nconst missing = required.filter(f => !body[f] || (typeof body[f] === 'string' && body[f].trim() === ''));\n\nconst allowedPlatforms = ['google maps', 'facebook', 'linkedin', 'x', 'twitter',\n  'google_maps'];\n\nlet platformOk = true;\nif (body.target_platform) {\n  platformOk = allowedPlatforms.includes(String(body.target_platform).toLowerCase());\n}\n\nconst isValid = missing.length === 0 && platformOk;\n\nreturn [{\n  json: {\n    isValid,\n    missing_fields: missing,\n    invalid_platform: !platformOk,\n    raw_payload: body\n  }\n}];\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 1: required-field + platform whitelist validation."
+    },
+    {
+      "id": "if_payload_valid",
+      "name": "IF Payload Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "respond_-_validation_error",
+      "name": "Respond - Validation Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -160
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"success\": false, \"status\": \"failed\", \"error_type\": $json.invalid_platform ? \"invalid_platform\" : \"missing_required_fields\", \"error_message\": $json.invalid_platform ? \"target_platform must be one of google_maps, facebook, linkedin, x\" : (\"Missing required fields: \" + $json.missing_fields.join(', ')) } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 1: structured validation error, workflow stops here."
+    },
+    {
+      "id": "normalize_request",
+      "name": "Normalize Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        40
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 2: Request normalization\nconst crypto = require('crypto');\nconst body = $json.raw_payload;\n\nfunction slug(v) {\n  return (v || '').toString().trim().toLowerCase().replace(/\\s+/g, '_');\n}\n\nconst platformMap = {\n  'google maps': 'google_maps', 'google_maps': 'google_maps',\n  'facebook': 'facebook',\n  'linkedin': 'linkedin',\n  'x': 'x', 'twitter': 'x'\n};\n\nconst source_platform = platformMap[String(body.target_platform).toLowerCase()] || 'unknown';\n\nconst execution_id = 'exec_' + crypto.randomBytes(8).toString('hex');\nconst request_id = 'req_' + crypto.randomBytes(6).toString('hex');\nconst request_timestamp = new Date().toISOString();\n\nconst keywords = Array.isArray(body.keywords) ? body.keywords.map(k => k.trim().toLowerCase()) : [];\n\nconst icp = body.icp || {};\n\nconst normalized = {\n  execution_id,\n  request_id,\n  request_timestamp,\n  source_platform,\n  target_niche: (body.target_niche || '').trim(),\n  target_location: (body.target_location || '').trim(),\n  keywords,\n  lead_limit: Math.min(Math.max(parseInt(body.lead_limit || 50, 10) || 50, 1), 1000),\n  minimum_lead_score: Math.min(Math.max(parseInt(body.minimum_lead_score ?? 60, 10) ?? 60, 0), 100),\n  icp: {\n    company_size: icp.company_size || null,\n    location: icp.location || body.target_location || null,\n    has_website: icp.has_website ?? null,\n    has_business_email: icp.has_business_email ?? null,\n    target_decision_maker: icp.target_decision_maker ?? null,\n    scoring_weights_override: icp.scoring_weights_override || null\n  },\n  outreach_enabled: body.outreach_enabled === true,\n  rate_limit_ms: parseInt(body.rate_limit_ms || 1000, 10)\n};\n\nreturn [{ json: normalized }];\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 2: standardizes platform/location/keywords, mints execution_id + request_id."
+    },
+    {
+      "id": "platform_router",
+      "name": "Platform Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        900,
+        40
+      ],
+      "parameters": {
+        "mode": "expression",
+        "output": "={{ $json.source_platform }}",
+        "options": {
+          "fallbackOutput": "extra"
+        },
+        "rules": {
+          "values": [
+            {
+              "outputKey": "google_maps",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.source_platform }}",
+                    "rightValue": "google_maps",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "facebook",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.source_platform }}",
+                    "rightValue": "facebook",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "linkedin",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.source_platform }}",
+                    "rightValue": "linkedin",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "x",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.source_platform }}",
+                    "rightValue": "x",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 3: dynamic routing. Add a new 'outputKey' rule + branch to onboard a new platform later (STAGE 23 scalability)."
+    },
+    {
+      "id": "respond_-_invalid_platform",
+      "name": "Respond - Invalid Platform",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        320
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: false, execution_id: $json.execution_id, status: \"failed\", error_type: \"unsupported_platform\", error_message: \"source_platform did not match any configured route\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "gmaps_rate_limit_wait",
+      "name": "GMaps: Rate Limit Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        -300
+      ],
+      "parameters": {
+        "amount": "={{ $json.rate_limit_ms / 1000 }}",
+        "unit": "seconds"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 19: configurable delay before calling Google Maps Provider API."
+    },
+    {
+      "id": "gmaps_collect_leads",
+      "name": "GMaps: Collect Leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        -300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://YOUR-DATA-PROVIDER/api/v1/google-maps/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleMapsProviderApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.target_niche + ' ' + $json.keywords.join(' ') }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $json.target_location }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $json.lead_limit }}"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.next_page_url }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10,
+              "requestInterval": 500
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 4/5: modular collector for Google Maps Provider API. Swap URL/credential for any provider (Apify, SerpAPI, PhantomBuster, official APIs, etc). Native n8n pagination with a hard maxRequests safeguard (STAGE 5).",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "gmaps_normalize_schema",
+      "name": "GMaps: Normalize Schema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        -300
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 6: map platform-specific record into the unified lead schema\nconst ctx = $('Normalize Request').first().json;\nconst crypto = require('crypto');\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const records = Array.isArray(item.json.results) ? item.json.results\n                 : Array.isArray(item.json) ? item.json\n                 : [item.json];\n  for (const r of records) {\n    if (!r || Object.keys(r).length === 0) continue;\n    const mapped = (function() {\n    return {\n      lead_id: null,\n      source_platform: 'google_maps',\n      source_url: r.google_maps_url || r.url || '',\n      business_name: r.name || r.business_name || '',\n      person_name: '',\n      job_title: '',\n      industry: r.category || '',\n      niche: ctx.target_niche,\n      website: r.website || '',\n      email: '',\n      phone: r.phone || '',\n      address: r.address || '',\n      city: r.city || '',\n      state: r.state || '',\n      country: r.country || '',\n      linkedin_url: '', facebook_url: '', x_url: '',\n      rating: r.rating ?? null,\n      review_count: r.review_count ?? null,\n      company_size: '',\n      description: r.description || '',\n      social_followers: null,\n      _raw_source: r\n    };\n    })();\n    mapped.lead_id = 'lead_' + crypto.createHash('sha1')\n      .update((mapped.source_platform + '|' + mapped.source_url + '|' + mapped.business_name).toLowerCase())\n      .digest('hex').slice(0, 16);\n    mapped.data_completeness_score = 0;\n    mapped.verification_status = '';\n    mapped.icp_score = 0;\n    mapped.qualification_status = '';\n    mapped.qualification_reason = '';\n    mapped.ai_summary = '';\n    mapped.enrichment_timestamp = '';\n    mapped.created_at = new Date().toISOString();\n    mapped.updated_at = new Date().toISOString();\n    mapped.execution_id = ctx.execution_id;\n    mapped.target_niche = ctx.target_niche;\n    mapped.target_location = ctx.target_location;\n    mapped.icp = ctx.icp;\n    mapped.minimum_lead_score = ctx.minimum_lead_score;\n    results.push({ json: mapped });\n  }\n}\nreturn results;\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 6: Google Maps Provider API record -> unified lead schema."
+    },
+    {
+      "id": "fb_rate_limit_wait",
+      "name": "FB: Rate Limit Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        -100
+      ],
+      "parameters": {
+        "amount": "={{ $json.rate_limit_ms / 1000 }}",
+        "unit": "seconds"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 19: configurable delay before calling Facebook Public Data Provider API."
+    },
+    {
+      "id": "fb_collect_leads",
+      "name": "FB: Collect Leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        -100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://YOUR-DATA-PROVIDER/api/v1/facebook/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookProviderApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.target_niche + ' ' + $json.keywords.join(' ') }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $json.target_location }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $json.lead_limit }}"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.next_page_url }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10,
+              "requestInterval": 500
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 4/5: modular collector for Facebook Public Data Provider API. Swap URL/credential for any provider (Apify, SerpAPI, PhantomBuster, official APIs, etc). Native n8n pagination with a hard maxRequests safeguard (STAGE 5).",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "fb_normalize_schema",
+      "name": "FB: Normalize Schema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 6: map platform-specific record into the unified lead schema\nconst ctx = $('Normalize Request').first().json;\nconst crypto = require('crypto');\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const records = Array.isArray(item.json.results) ? item.json.results\n                 : Array.isArray(item.json) ? item.json\n                 : [item.json];\n  for (const r of records) {\n    if (!r || Object.keys(r).length === 0) continue;\n    const mapped = (function() {\n    return {\n      lead_id: null,\n      source_platform: 'facebook',\n      source_url: r.page_url || '',\n      business_name: r.page_name || '',\n      person_name: '',\n      job_title: '',\n      industry: r.category || '',\n      niche: ctx.target_niche,\n      website: r.website || '',\n      email: r.public_email || '',\n      phone: r.public_phone || '',\n      address: r.location || '',\n      city: '', state: '', country: '',\n      linkedin_url: '', facebook_url: r.page_url || '', x_url: '',\n      rating: null, review_count: null,\n      company_size: '',\n      description: r.about || '',\n      social_followers: r.followers ?? null,\n      _raw_source: r\n    };\n    })();\n    mapped.lead_id = 'lead_' + crypto.createHash('sha1')\n      .update((mapped.source_platform + '|' + mapped.source_url + '|' + mapped.business_name).toLowerCase())\n      .digest('hex').slice(0, 16);\n    mapped.data_completeness_score = 0;\n    mapped.verification_status = '';\n    mapped.icp_score = 0;\n    mapped.qualification_status = '';\n    mapped.qualification_reason = '';\n    mapped.ai_summary = '';\n    mapped.enrichment_timestamp = '';\n    mapped.created_at = new Date().toISOString();\n    mapped.updated_at = new Date().toISOString();\n    mapped.execution_id = ctx.execution_id;\n    mapped.target_niche = ctx.target_niche;\n    mapped.target_location = ctx.target_location;\n    mapped.icp = ctx.icp;\n    mapped.minimum_lead_score = ctx.minimum_lead_score;\n    results.push({ json: mapped });\n  }\n}\nreturn results;\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 6: Facebook Public Data Provider API record -> unified lead schema."
+    },
+    {
+      "id": "li_rate_limit_wait",
+      "name": "LI: Rate Limit Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        100
+      ],
+      "parameters": {
+        "amount": "={{ $json.rate_limit_ms / 1000 }}",
+        "unit": "seconds"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 19: configurable delay before calling LinkedIn Public Data Provider API."
+    },
+    {
+      "id": "li_collect_leads",
+      "name": "LI: Collect Leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://YOUR-DATA-PROVIDER/api/v1/linkedin/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedinProviderApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.target_niche + ' ' + $json.keywords.join(' ') }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $json.target_location }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $json.lead_limit }}"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.next_page_url }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10,
+              "requestInterval": 500
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 4/5: modular collector for LinkedIn Public Data Provider API. Swap URL/credential for any provider (Apify, SerpAPI, PhantomBuster, official APIs, etc). Native n8n pagination with a hard maxRequests safeguard (STAGE 5).",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "li_normalize_schema",
+      "name": "LI: Normalize Schema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        100
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 6: map platform-specific record into the unified lead schema\nconst ctx = $('Normalize Request').first().json;\nconst crypto = require('crypto');\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const records = Array.isArray(item.json.results) ? item.json.results\n                 : Array.isArray(item.json) ? item.json\n                 : [item.json];\n  for (const r of records) {\n    if (!r || Object.keys(r).length === 0) continue;\n    const mapped = (function() {\n    return {\n      lead_id: null,\n      source_platform: 'linkedin',\n      source_url: r.linkedin_url || '',\n      business_name: r.company_name || '',\n      person_name: r.decision_maker_name || '',\n      job_title: r.decision_maker_title || '',\n      industry: r.industry || '',\n      niche: ctx.target_niche,\n      website: r.website || '',\n      email: r.public_contact_email || '',\n      phone: '',\n      address: r.location || '',\n      city: '', state: '', country: '',\n      linkedin_url: r.linkedin_url || r.company_url || '', facebook_url: '', x_url: '',\n      rating: null, review_count: null,\n      company_size: r.company_size || '',\n      description: '',\n      social_followers: null,\n      _raw_source: r\n    };\n    })();\n    mapped.lead_id = 'lead_' + crypto.createHash('sha1')\n      .update((mapped.source_platform + '|' + mapped.source_url + '|' + mapped.business_name).toLowerCase())\n      .digest('hex').slice(0, 16);\n    mapped.data_completeness_score = 0;\n    mapped.verification_status = '';\n    mapped.icp_score = 0;\n    mapped.qualification_status = '';\n    mapped.qualification_reason = '';\n    mapped.ai_summary = '';\n    mapped.enrichment_timestamp = '';\n    mapped.created_at = new Date().toISOString();\n    mapped.updated_at = new Date().toISOString();\n    mapped.execution_id = ctx.execution_id;\n    mapped.target_niche = ctx.target_niche;\n    mapped.target_location = ctx.target_location;\n    mapped.icp = ctx.icp;\n    mapped.minimum_lead_score = ctx.minimum_lead_score;\n    results.push({ json: mapped });\n  }\n}\nreturn results;\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 6: LinkedIn Public Data Provider API record -> unified lead schema."
+    },
+    {
+      "id": "x_rate_limit_wait",
+      "name": "X: Rate Limit Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        300
+      ],
+      "parameters": {
+        "amount": "={{ $json.rate_limit_ms / 1000 }}",
+        "unit": "seconds"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 19: configurable delay before calling X Public Data / API v2."
+    },
+    {
+      "id": "x_collect_leads",
+      "name": "X: Collect Leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.x.com/2/users/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "xApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $json.target_niche + ' ' + $json.keywords.join(' ') }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $json.target_location }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $json.lead_limit }}"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.next_page_url }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10,
+              "requestInterval": 500
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 4/5: modular collector for X Public Data / API v2. Swap URL/credential for any provider (Apify, SerpAPI, PhantomBuster, official APIs, etc). Native n8n pagination with a hard maxRequests safeguard (STAGE 5).",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "x_normalize_schema",
+      "name": "X: Normalize Schema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        300
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 6: map platform-specific record into the unified lead schema\nconst ctx = $('Normalize Request').first().json;\nconst crypto = require('crypto');\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const records = Array.isArray(item.json.results) ? item.json.results\n                 : Array.isArray(item.json) ? item.json\n                 : [item.json];\n  for (const r of records) {\n    if (!r || Object.keys(r).length === 0) continue;\n    const mapped = (function() {\n    return {\n      lead_id: null,\n      source_platform: 'x',\n      source_url: r.profile_url || '',\n      business_name: r.name || '',\n      person_name: r.name || '',\n      job_title: '',\n      industry: r.account_category || '',\n      niche: ctx.target_niche,\n      website: r.website || '',\n      email: r.public_business_email || '',\n      phone: '',\n      address: r.location || '',\n      city: '', state: '', country: '',\n      linkedin_url: '', facebook_url: '', x_url: r.profile_url || '',\n      rating: null, review_count: null,\n      company_size: '',\n      description: r.bio || '',\n      social_followers: r.followers ?? null,\n      _raw_source: r\n    };\n    })();\n    mapped.lead_id = 'lead_' + crypto.createHash('sha1')\n      .update((mapped.source_platform + '|' + mapped.source_url + '|' + mapped.business_name).toLowerCase())\n      .digest('hex').slice(0, 16);\n    mapped.data_completeness_score = 0;\n    mapped.verification_status = '';\n    mapped.icp_score = 0;\n    mapped.qualification_status = '';\n    mapped.qualification_reason = '';\n    mapped.ai_summary = '';\n    mapped.enrichment_timestamp = '';\n    mapped.created_at = new Date().toISOString();\n    mapped.updated_at = new Date().toISOString();\n    mapped.execution_id = ctx.execution_id;\n    mapped.target_niche = ctx.target_niche;\n    mapped.target_location = ctx.target_location;\n    mapped.icp = ctx.icp;\n    mapped.minimum_lead_score = ctx.minimum_lead_score;\n    results.push({ json: mapped });\n  }\n}\nreturn results;\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 6: X Public Data / API v2 record -> unified lead schema."
+    },
+    {
+      "id": "merge_platform_results",
+      "name": "Merge Platform Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1860,
+        0
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 4,
+        "options": {}
+      },
+      "notesInFlow": true,
+      "notes": "Combines the 4 modular platform branches back into a single lead stream. Shared pipeline from here on (STAGE 25)."
+    },
+    {
+      "id": "clean_and_standardize_fields",
+      "name": "Clean & Standardize Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 7: cleaning + STAGE 6 domain extraction\nfunction titleCase(s) {\n  return (s || '').toString().trim().replace(/\\s+/g, ' ')\n    .replace(/\\w\\S*/g, t => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());\n}\nfunction cleanUrl(u) {\n  if (!u) return '';\n  try {\n    let url = u.trim();\n    if (!/^https?:\\/\\//i.test(url)) url = 'https://' + url;\n    const parsed = new URL(url);\n    const drop = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content','fbclid','gclid'];\n    drop.forEach(p => parsed.searchParams.delete(p));\n    return parsed.origin + parsed.pathname.replace(/\\/$/, '') + (parsed.search || '');\n  } catch (e) { return ''; }\n}\nfunction extractDomain(u) {\n  if (!u) return '';\n  try {\n    const url = /^https?:\\/\\//i.test(u) ? u : 'https://' + u;\n    return new URL(url).hostname.replace(/^www\\./, '');\n  } catch (e) { return ''; }\n}\nfunction normalizePhone(phone, country) {\n  if (!phone) return '';\n  let digits = phone.replace(/[^\\d+]/g, '');\n  if (digits.startsWith('00')) digits = '+' + digits.slice(2);\n  if (!digits.startsWith('+') && country) {\n    const cc = { 'UAE': '971', 'UNITED ARAB EMIRATES': '971', 'US': '1', 'USA': '1',\n      'UK': '44', 'UNITED KINGDOM': '44' }[String(country).toUpperCase()];\n    if (cc) digits = '+' + cc + digits.replace(/^0+/, '');\n  }\n  return digits;\n}\n\nconst out = [];\nfor (const item of $input.all()) {\n  const l = { ...item.json };\n  l.business_name = titleCase(l.business_name);\n  l.person_name = titleCase(l.person_name);\n  l.website = cleanUrl(l.website);\n  l.domain = extractDomain(l.website);\n  l.linkedin_url = cleanUrl(l.linkedin_url);\n  l.facebook_url = cleanUrl(l.facebook_url);\n  l.x_url = cleanUrl(l.x_url);\n  l.phone = normalizePhone(l.phone, l.country || l.target_location);\n  l.email = (l.email || '').trim().toLowerCase();\n  l.city = titleCase(l.city);\n  l.country = titleCase(l.country);\n  out.push({ json: l });\n}\nreturn out;\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 7: name/phone/URL/domain cleaning."
+    },
+    {
+      "id": "query_existing_leads_(db)",
+      "name": "Query Existing Leads (DB)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2340,
+        -160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT lead_id, domain, email, phone, source_url, business_name, city, source_platform\nFROM leads\nWHERE domain = ANY(:domains) OR email = ANY(:emails) OR phone = ANY(:phones)\n  OR source_url = ANY(:source_urls);",
+        "options": {
+          "queryReplacement": "={{ { domains: $input.all().map(i => i.json.domain).filter(Boolean), emails: $input.all().map(i => i.json.email).filter(Boolean), phones: $input.all().map(i => i.json.phone).filter(Boolean), source_urls: $input.all().map(i => i.json.source_url).filter(Boolean) } }}"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 8: cross-execution duplicate check. Swap this single node for MySQL/Supabase/Airtable equivalent (STAGE 16).",
+      "continueOnFail": true,
+      "credentials": {
+        "postgres": {
+          "id": "PLACEHOLDER_POSTGRES_CRED",
+          "name": "Leads Postgres DB"
+        }
+      }
+    },
+    {
+      "id": "deduplicate_and_merge_sources",
+      "name": "Deduplicate & Merge Sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2580,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 8: dedup hierarchy: email > domain > phone > profile URL > name+location\nconst leads = $('Clean & Standardize Fields').all().map(i => i.json);\nlet existing = [];\ntry { existing = $('Query Existing Leads (DB)').all().map(i => i.json); } catch (e) { existing = []; }\n\nfunction keyFor(l) {\n  if (l.email) return 'email:' + l.email;\n  if (l.domain) return 'domain:' + l.domain;\n  if (l.phone) return 'phone:' + l.phone;\n  if (l.source_url) return 'url:' + l.source_url;\n  return 'namelocation:' + (l.business_name || '').toLowerCase() + '|' + (l.city || '').toLowerCase();\n}\n\nconst existingKeys = new Set();\nfor (const e of existing) {\n  if (e.email) existingKeys.add('email:' + e.email);\n  if (e.domain) existingKeys.add('domain:' + e.domain);\n  if (e.phone) existingKeys.add('phone:' + e.phone);\n  if (e.source_url) existingKeys.add('url:' + e.source_url);\n}\n\nconst merged = new Map();\nfor (const l of leads) {\n  const k = keyFor(l);\n  l.duplicate_of_existing_record = existingKeys.has(k);\n  l.source_platforms = [l.source_platform];\n  if (merged.has(k)) {\n    const prev = merged.get(k);\n    for (const field of ['website','domain','email','phone','address','city','state','country',\n      'linkedin_url','facebook_url','x_url','company_size','description','person_name','job_title']) {\n      if (!prev[field] && l[field]) prev[field] = l[field];\n    }\n    prev.source_platforms = Array.from(new Set([...prev.source_platforms, l.source_platform]));\n    prev.rating = prev.rating ?? l.rating;\n    prev.review_count = prev.review_count ?? l.review_count;\n    prev.social_followers = prev.social_followers ?? l.social_followers;\n  } else {\n    merged.set(k, l);\n  }\n}\n\nreturn Array.from(merged.values()).map(j => ({ json: j }));\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 8: merges duplicate leads seen across platforms/DB, keeping the richest fields."
+    },
+    {
+      "id": "validate_contact_info",
+      "name": "Validate Contact Info",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2820,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 9: syntax-level validation. Never invent missing data.\nfunction isValidEmailSyntax(e) {\n  return !!e && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(e);\n}\nfunction isValidPhone(p) {\n  return !!p && /^\\+?[1-9]\\d{6,14}$/.test(p);\n}\nfunction isValidUrl(u) {\n  if (!u) return false;\n  try { new URL(u); return true; } catch (e) { return false; }\n}\n\nconst out = [];\nfor (const item of $input.all()) {\n  const l = { ...item.json };\n  const emailSyntaxOk = l.email ? isValidEmailSyntax(l.email) : null;\n  const phoneOk = l.phone ? isValidPhone(l.phone) : null;\n  const websiteOk = l.website ? isValidUrl(l.website) : null;\n\n  l.email_syntax_valid = emailSyntaxOk;\n  l.phone_format_valid = phoneOk;\n  l.website_url_valid = websiteOk;\n  // provisional status; refined after external verification step\n  l.verification_status = l.email\n    ? (emailSyntaxOk ? 'unknown' : 'invalid')\n    : 'unknown';\n\n  const fields = ['business_name','website','email','phone','address','city',\n    'linkedin_url','facebook_url','x_url','industry','description'];\n  const filled = fields.filter(f => l[f] && String(l[f]).trim() !== '').length;\n  l.data_completeness_score = Math.round((filled / fields.length) * 100) / 100;\n\n  out.push({ json: l });\n}\nreturn out;\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 9: email/phone/URL syntax checks; classifies verification_status without fabricating data."
+    },
+    {
+      "id": "verify_email_(external_service)",
+      "name": "Verify Email (External Service)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3060,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-EMAIL-VERIFICATION-PROVIDER/v1/verify",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "emailVerificationApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "email",
+              "value": "={{ $json.email }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 9: optional integration point (e.g. ZeroBounce/NeverBounce/Hunter). If not configured, node fails softly and status stays 'unknown'.",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "apply_email_verification_result",
+      "name": "Apply Email Verification Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -160
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 9: merge external verification result if the service call succeeded\nconst verified = $input.all();\nconst source = $('Validate Contact Info').all();\n\nconst byIndex = new Map();\nverified.forEach((v, i) => byIndex.set(i, v.json));\n\nreturn source.map((item, i) => {\n  const l = { ...item.json };\n  const v = byIndex.get(i);\n  if (v && v.status) {\n    const map = { valid: 'valid', deliverable: 'valid', invalid: 'invalid',\n      undeliverable: 'invalid', risky: 'risky', catch_all: 'risky', unknown: 'unknown' };\n    l.verification_status = map[String(v.status).toLowerCase()] || l.verification_status;\n  }\n  return { json: l };\n});\n"
+      },
+      "notesInFlow": true,
+      "notes": "Combines syntax check with external verification result when available."
+    },
+    {
+      "id": "if_has_website",
+      "name": "IF Has Website",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "hw1",
+              "leftValue": "={{ $json.website }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "enrich_website_data",
+      "name": "Enrich Website Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3540,
+        -80
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.website }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 10: fetches homepage HTML for lightweight signal extraction. Replace with a dedicated enrichment API (Clearbit/BuiltWith-style) for production-grade signals.",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "id": "extract_website_signals",
+      "name": "Extract Website Signals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3780,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 10: extract publicly available signals from homepage HTML. No fabrication.\nconst html = ($json.data || '').toString();\nconst l = { ...$('IF Has Website').first().json };\n\nfunction findEmail(h) {\n  const m = h.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/);\n  return m ? m[0] : '';\n}\nfunction findSocial(h, pattern) {\n  const m = h.match(pattern);\n  return m ? m[0] : '';\n}\n\nconst foundEmail = findEmail(html);\nif (!l.email && foundEmail) l.email = foundEmail.toLowerCase();\nif (!l.linkedin_url) l.linkedin_url = findSocial(html, /https?:\\/\\/(www\\.)?linkedin\\.com\\/[^\\s\"'<>]+/i);\nif (!l.facebook_url) l.facebook_url = findSocial(html, /https?:\\/\\/(www\\.)?facebook\\.com\\/[^\\s\"'<>]+/i);\nif (!l.x_url) l.x_url = findSocial(html, /https?:\\/\\/(www\\.)?(x|twitter)\\.com\\/[^\\s\"'<>]+/i);\n\nl.website_signals_source = l.website;\nl.has_contact_page_signal = /contact/i.test(html);\nl.tech_signal_wordpress = /wp-content|wordpress/i.test(html);\nl.website_enriched = true;\n\nreturn [{ json: l }];\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 10: pulls email/social links/tech signals only if literally present on the page."
+    },
+    {
+      "id": "no_website_-_skip_enrichment",
+      "name": "No Website - Skip Enrichment",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3540,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "merge_after_website_enrichment",
+      "name": "Merge After Website Enrichment",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        4020,
+        0
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2,
+        "options": {}
+      }
+    },
+    {
+      "id": "ai_enrichment_and_qualification_agent",
+      "name": "AI Enrichment & Qualification Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4260,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: \"claude-sonnet-4-6\",\n  max_tokens: 1000,\n  system: \"You are a B2B lead qualification analyst. You NEVER invent facts. You only use the data provided. You must clearly separate verified_facts (explicitly present in the input), inferred_signals (reasonable inferences you are making, labelled as such), and missing_information (fields needed but absent). Respond with ONLY valid JSON matching the schema, no prose, no markdown fences.\",\n  messages: [{\n    role: \"user\",\n    content: `Evaluate this lead against the target ICP and return ONLY this JSON schema:\\n{\\n  \\\"icp_score\\\": number 0-100,\\n  \\\"qualification_status\\\": \\\"High Priority\\\"|\\\"Qualified\\\"|\\\"Potential\\\"|\\\"Low Priority\\\",\\n  \\\"industry_match\\\": boolean,\\n  \\\"location_match\\\": boolean,\\n  \\\"company_size_match\\\": boolean,\\n  \\\"contactability\\\": \\\"High\\\"|\\\"Medium\\\"|\\\"Low\\\",\\n  \\\"digital_opportunity\\\": \\\"High\\\"|\\\"Medium\\\"|\\\"Low\\\",\\n  \\\"recommended_outreach_angle\\\": string,\\n  \\\"qualification_reason\\\": string,\\n  \\\"verified_facts\\\": string[],\\n  \\\"inferred_signals\\\": string[],\\n  \\\"missing_information\\\": string[],\\n  \\\"ai_summary\\\": string\\n}\\n\\nScoring rubric (out of 100): industry fit 0-20, location fit 0-15, company size fit 0-15, contact availability 0-15, website quality/opportunity 0-10, digital marketing opportunity 0-10, decision-maker availability 0-10, data completeness 0-5.\\n\\nTarget niche: ${$json.target_niche}\\nTarget location: ${$json.target_location}\\nICP criteria: ${JSON.stringify($json.icp)}\\nMinimum acceptable score: ${$json.minimum_lead_score}\\n\\nLead data: ${JSON.stringify({business_name: $json.business_name, person_name: $json.person_name, job_title: $json.job_title, industry: $json.industry, website: $json.website, email: $json.email, phone: $json.phone, city: $json.city, country: $json.country, company_size: $json.company_size, description: $json.description, rating: $json.rating, review_count: $json.review_count, social_followers: $json.social_followers, source_platforms: $json.source_platforms, verification_status: $json.verification_status, data_completeness_score: $json.data_completeness_score, has_contact_page_signal: $json.has_contact_page_signal})}`\n  }]\n}) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 11-13: forces structured JSON, distinguishes verified vs inferred vs missing info, never fabricates. continueOnFail so one bad lead doesn't kill the run (STAGE 26).",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "parse_ai_output_and_fallback_score",
+      "name": "Parse AI Output & Fallback Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4500,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 13 parsing + STAGE 12 rule-based fallback scoring if AI call failed\nconst lead = $('Merge After Website Enrichment').first().json;\nconst aiResponse = $json;\n\nfunction ruleBasedScore(l) {\n  let score = 0;\n  const w = (l.icp && l.icp.scoring_weights_override) || {};\n  const industryFit = l.industry ? 15 : 5;\n  const locationFit = l.city || l.country ? 12 : 5;\n  const sizeFit = l.company_size ? 12 : 6;\n  const contactAvail = (l.email ? 8 : 0) + (l.phone ? 7 : 0);\n  const websiteQuality = l.website ? 8 : 0;\n  const digitalOpportunity = l.website ? 6 : 8;\n  const decisionMaker = l.person_name ? 8 : 0;\n  const completeness = Math.round((l.data_completeness_score || 0) * 5);\n  score = industryFit + locationFit + sizeFit + contactAvail + websiteQuality\n    + digitalOpportunity + decisionMaker + completeness;\n  return Math.min(100, score);\n}\n\nfunction classify(score) {\n  if (score >= 80) return 'High Priority';\n  if (score >= 60) return 'Qualified';\n  if (score >= 40) return 'Potential';\n  return 'Low Priority';\n}\n\nlet parsed = null;\nlet aiFailed = !!aiResponse.error || !aiResponse.content;\n\nif (!aiFailed) {\n  try {\n    const text = aiResponse.content.find(b => b.type === 'text')?.text || '';\n    const clean = text.replace(/```json|```/g, '').trim();\n    parsed = JSON.parse(clean);\n  } catch (e) {\n    aiFailed = true;\n  }\n}\n\nconst out = { ...lead };\nif (parsed && typeof parsed.icp_score === 'number') {\n  out.icp_score = Math.max(0, Math.min(100, parsed.icp_score));\n  out.qualification_status = parsed.qualification_status || classify(out.icp_score);\n  out.qualification_reason = parsed.qualification_reason || '';\n  out.ai_summary = parsed.ai_summary || '';\n  out.industry_match = !!parsed.industry_match;\n  out.location_match = !!parsed.location_match;\n  out.company_size_match = !!parsed.company_size_match;\n  out.contactability = parsed.contactability || '';\n  out.digital_opportunity = parsed.digital_opportunity || '';\n  out.recommended_outreach_angle = parsed.recommended_outreach_angle || '';\n  out.verified_facts = parsed.verified_facts || [];\n  out.inferred_signals = parsed.inferred_signals || [];\n  out.missing_information = parsed.missing_information || [];\n  out.ai_enrichment_status = 'success';\n} else {\n  const s = ruleBasedScore(lead);\n  out.icp_score = s;\n  out.qualification_status = classify(s);\n  out.qualification_reason = 'AI enrichment unavailable; rule-based fallback score applied (STAGE 26 failure recovery).';\n  out.ai_summary = '';\n  out.verified_facts = [];\n  out.inferred_signals = [];\n  out.missing_information = ['ai_enrichment_unavailable'];\n  out.ai_enrichment_status = 'fallback';\n}\nout.enrichment_timestamp = new Date().toISOString();\nreturn [{ json: out }];\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 11-13/26: parses forced-JSON AI output; if the AI call failed or returned malformed JSON, applies the STAGE 12 rule-based scoring formula instead of dropping the lead."
+    },
+    {
+      "id": "apply_qualification_rules",
+      "name": "Apply Qualification Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4740,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 14: filter against minimum score + ICP hard constraints\nconst out = [];\nfor (const item of $input.all()) {\n  const l = { ...item.json };\n  const reasons = [];\n\n  if (l.icp_score < l.minimum_lead_score) reasons.push('below_minimum_lead_score');\n  if (l.icp && l.icp.has_website === true && !l.website) reasons.push('icp_requires_website');\n  if (l.icp && l.icp.has_business_email === true && !l.email) reasons.push('icp_requires_business_email');\n  if (l.icp && l.icp.target_decision_maker === true && !l.person_name) reasons.push('icp_requires_decision_maker');\n  if (l.verification_status === 'invalid' && l.icp && l.icp.has_business_email === true) reasons.push('email_invalid');\n\n  l.passes_qualification = reasons.length === 0;\n  l.disqualification_reasons = reasons;\n  out.push({ json: l });\n}\nreturn out;\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 14: hard-constraint filter driven by the incoming ICP payload + minimum_lead_score."
+    },
+    {
+      "id": "if_qualified",
+      "name": "IF Qualified",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4980,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "q1",
+              "leftValue": "={{ $json.passes_qualification }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "final_data_quality_check",
+      "name": "Final Data Quality Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5220,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 15: last-mile validation before persisting\nconst out = [];\nfor (const item of $input.all()) {\n  const l = { ...item.json };\n  const problems = [];\n  if (!l.lead_id) problems.push('missing_lead_id');\n  if (!l.source_platform) problems.push('missing_source_platform');\n  if (typeof l.icp_score !== 'number' || isNaN(l.icp_score)) problems.push('icp_score_not_numeric');\n  if (!l.qualification_status) problems.push('missing_qualification_status');\n  if (l.email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(l.email)) problems.push('malformed_email');\n  if (l.website && !/^https?:\\/\\//.test(l.website)) problems.push('malformed_website_url');\n\n  l.passes_final_quality_check = problems.length === 0;\n  l.quality_check_problems = problems;\n  out.push({ json: l });\n}\nreturn out;\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 15: structural sanity check; malformed records never reach the database."
+    },
+    {
+      "id": "if_passes_quality_check",
+      "name": "IF Passes Quality Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        5460,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "qc1",
+              "leftValue": "={{ $json.passes_final_quality_check }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "database_upsert_-_leads",
+      "name": "Database Upsert - Leads",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        5700,
+        -160
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "schema": "public",
+        "table": "leads",
+        "columns": "lead_id,execution_id,source_platform,source_platforms,source_url,business_name,person_name,job_title,industry,niche,website,domain,email,phone,address,city,state,country,linkedin_url,facebook_url,x_url,rating,review_count,company_size,description,social_followers,data_completeness_score,verification_status,icp_score,qualification_status,qualification_reason,ai_summary,recommended_outreach_angle,enrichment_timestamp,created_at,updated_at",
+        "options": {
+          "upsertColumns": "lead_id"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 16: swap this node type for MySQL/Supabase/Airtable/Google Sheets node while keeping upsert-by-lead_id semantics; everything upstream is DB-agnostic JSON.",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "postgres": {
+          "id": "PLACEHOLDER_POSTGRES_CRED",
+          "name": "Leads Postgres DB"
+        }
+      }
+    },
+    {
+      "id": "if_outreach_enabled",
+      "name": "IF Outreach Enabled",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        5940,
+        -240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "o1",
+              "leftValue": "={{ $json.outreach_enabled }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 17: outreach only fires when the caller explicitly set outreach_enabled=true."
+    },
+    {
+      "id": "send_to_crm_-_outreach_tool",
+      "name": "Send to CRM / Outreach Tool",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6180,
+        -240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-CRM-OR-OUTREACH-TOOL/api/v1/leads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "crmOutreachApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $json.person_name, company: $json.business_name, email: $json.email, phone: $json.phone, website: $json.website, linkedin: $json.linkedin_url, source: $json.source_platform, icp_score: $json.icp_score, qualification_status: $json.qualification_status, ai_summary: $json.ai_summary, recommended_outreach_angle: $json.recommended_outreach_angle }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 17: disabled by default. Enable + configure credential once a specific CRM/outreach tool is chosen. Never sends messages, only creates/updates the lead record.",
+      "continueOnFail": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "disabled": true
+    },
+    {
+      "id": "tag_-_rejected_(failed_qualification)",
+      "name": "Tag - Rejected (Failed Qualification)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5220,
+        160
+      ],
+      "parameters": {
+        "jsCode": "\nreturn $input.all().map(item => {\n  const l = { ...item.json };\n  l.rejection_stage = 'qualification';\n  l.rejection_reason = (l.disqualification_reasons || []).join(', ') || 'unspecified';\n  return { json: l };\n});\n"
+      }
+    },
+    {
+      "id": "tag_-_rejected_(failed_quality_check)",
+      "name": "Tag - Rejected (Failed Quality Check)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5700,
+        40
+      ],
+      "parameters": {
+        "jsCode": "\nreturn $input.all().map(item => {\n  const l = { ...item.json };\n  l.rejection_stage = 'final_quality_check';\n  l.rejection_reason = (l.quality_check_problems || []).join(', ') || 'unspecified';\n  return { json: l };\n});\n"
+      }
+    },
+    {
+      "id": "merge_rejected_leads",
+      "name": "Merge Rejected Leads",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        5940,
+        100
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2,
+        "options": {}
+      }
+    },
+    {
+      "id": "insert_rejected_leads_(db)",
+      "name": "Insert Rejected Leads (DB)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        6180,
+        100
+      ],
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "rejected_leads",
+        "columns": "lead_id,execution_id,source_platform,business_name,icp_score,rejection_stage,rejection_reason,created_at"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 14: quarantines rejected leads with a reason instead of silently discarding them.",
+      "continueOnFail": true,
+      "credentials": {
+        "postgres": {
+          "id": "PLACEHOLDER_POSTGRES_CRED",
+          "name": "Leads Postgres DB"
+        }
+      }
+    },
+    {
+      "id": "merge_qualified_+_rejected_for_stats",
+      "name": "Merge Qualified + Rejected For Stats",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        6420,
+        -80
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2,
+        "options": {}
+      }
+    },
+    {
+      "id": "aggregate_execution_metrics",
+      "name": "Aggregate Execution Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6660,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 20: build execution-level observability record\nconst ctx = $('Normalize Request').first().json;\nconst startedAt = new Date(ctx.request_timestamp);\nconst allProcessed = $input.all().map(i => i.json);\n\nconst collected = $('Clean & Standardize Fields').all().length;\nconst duplicatesRemoved = collected - $('Deduplicate & Merge Sources').all().length;\nconst verified = $('Validate Contact Info').all()\n  .filter(i => i.json.email_syntax_valid || i.json.phone_format_valid || i.json.website_url_valid).length;\nconst enriched = $('Parse AI Output & Fallback Score').all()\n  .filter(i => i.json.ai_enrichment_status).length;\nconst qualified = allProcessed.filter(l => l.qualification_status && !l.rejection_stage).length;\nconst rejected = allProcessed.filter(l => l.rejection_stage).length;\nconst errors = $('Parse AI Output & Fallback Score').all()\n  .filter(i => i.json.ai_enrichment_status === 'fallback').length;\n\nconst metrics = {\n  execution_id: ctx.execution_id,\n  request_id: ctx.request_id,\n  source_platform: ctx.source_platform,\n  target_niche: ctx.target_niche,\n  target_location: ctx.target_location,\n  requested_leads: ctx.lead_limit,\n  leads_collected: collected,\n  leads_verified: verified,\n  leads_enriched: enriched,\n  leads_qualified: qualified,\n  duplicates_removed: Math.max(duplicatesRemoved, 0),\n  leads_rejected: rejected,\n  error_count: errors,\n  processing_time_ms: Date.now() - startedAt.getTime(),\n  completed_at: new Date().toISOString()\n};\n\nreturn [{ json: metrics }];\n"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 20: aggregates all counts referenced in the spec's observability + final response requirements."
+    },
+    {
+      "id": "insert_execution_log_(db)",
+      "name": "Insert Execution Log (DB)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        6900,
+        -80
+      ],
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "execution_logs",
+        "columns": "execution_id,request_id,source_platform,target_niche,target_location,requested_leads,leads_collected,leads_verified,leads_enriched,leads_qualified,duplicates_removed,leads_rejected,error_count,processing_time_ms,completed_at"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 20: persists the observability record for every run.",
+      "continueOnFail": true,
+      "credentials": {
+        "postgres": {
+          "id": "PLACEHOLDER_POSTGRES_CRED",
+          "name": "Leads Postgres DB"
+        }
+      }
+    },
+    {
+      "id": "respond_-_success",
+      "name": "Respond - Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        7140,
+        -80
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true, execution_id: $json.execution_id, source_platform: $json.source_platform, target_niche: $json.target_niche, target_location: $json.target_location, requested_leads: $json.requested_leads, leads_collected: $json.leads_collected, leads_verified: $json.leads_verified, leads_enriched: $json.leads_enriched, leads_qualified: $json.leads_qualified, duplicates_removed: $json.duplicates_removed, errors: $json.error_count, status: \"completed\" } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 21: final structured webhook response."
+    },
+    {
+      "id": "error_trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        500
+      ],
+      "parameters": {},
+      "notesInFlow": true,
+      "notes": "STAGE 18/26: fires only on critical failures (invalid workflow config, missing credentials, mandatory DB unavailable) - i.e. failures NOT already absorbed by continueOnFail on individual nodes."
+    },
+    {
+      "id": "build_error_log_record",
+      "name": "Build Error Log Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        500
+      ],
+      "parameters": {
+        "jsCode": "\n// STAGE 18: structured error logging\nconst err = $json;\nreturn [{\n  json: {\n    execution_id: err.execution?.id || err.workflow?.id || 'unknown',\n    node_name: err.node?.name || 'unknown',\n    source_platform: 'unknown',\n    error_type: err.error?.name || 'WorkflowError',\n    error_message: err.error?.message || JSON.stringify(err).slice(0, 500),\n    timestamp: new Date().toISOString(),\n    retry_count: err.execution?.retryOf ? 1 : 0\n  }\n}];\n"
+      }
+    },
+    {
+      "id": "insert_error_log_(db)",
+      "name": "Insert Error Log (DB)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        500
+      ],
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "error_logs",
+        "columns": "execution_id,node_name,source_platform,error_type,error_message,timestamp,retry_count"
+      },
+      "notesInFlow": true,
+      "notes": "STAGE 18: durable record of critical failures for observability/alerting.",
+      "continueOnFail": true,
+      "credentials": {
+        "postgres": {
+          "id": "PLACEHOLDER_POSTGRES_CRED",
+          "name": "Leads Postgres DB"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Platform Router": {
+      "main": [
+        [
+          {
+            "node": "GMaps: Rate Limit Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FB: Rate Limit Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LI: Rate Limit Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "X: Rate Limit Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond - Invalid Platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GMaps: Rate Limit Wait": {
+      "main": [
+        [
+          {
+            "node": "GMaps: Collect Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GMaps: Collect Leads": {
+      "main": [
+        [
+          {
+            "node": "GMaps: Normalize Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB: Rate Limit Wait": {
+      "main": [
+        [
+          {
+            "node": "FB: Collect Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB: Collect Leads": {
+      "main": [
+        [
+          {
+            "node": "FB: Normalize Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: Rate Limit Wait": {
+      "main": [
+        [
+          {
+            "node": "LI: Collect Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LI: Collect Leads": {
+      "main": [
+        [
+          {
+            "node": "LI: Normalize Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X: Rate Limit Wait": {
+      "main": [
+        [
+          {
+            "node": "X: Collect Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "X: Collect Leads": {
+      "main": [
+        [
+          {
+            "node": "X: Normalize Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GMaps: Normalize Schema": {
+      "main": [
+        [
+          {
+            "node": "Merge Platform Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB: Normalize Schema": {
+      "main": [
+        [
+          {
+            "node": "Merge Platform Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "LI: Normalize Schema": {
+      "main": [
+        [
+          {
+            "node": "Merge Platform Results",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "X: Normalize Schema": {
+      "main": [
+        [
+          {
+            "node": "Merge Platform Results",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Merge Platform Results": {
+      "main": [
+        [
+          {
+            "node": "Clean & Standardize Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean & Standardize Fields": {
+      "main": [
+        [
+          {
+            "node": "Query Existing Leads (DB)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Existing Leads (DB)": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Merge Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Merge Sources": {
+      "main": [
+        [
+          {
+            "node": "Validate Contact Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Contact Info": {
+      "main": [
+        [
+          {
+            "node": "Verify Email (External Service)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Email (External Service)": {
+      "main": [
+        [
+          {
+            "node": "Apply Email Verification Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Email Verification Result": {
+      "main": [
+        [
+          {
+            "node": "IF Has Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Has Website": {
+      "main": [
+        [
+          {
+            "node": "Enrich Website Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Website - Skip Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich Website Data": {
+      "main": [
+        [
+          {
+            "node": "Extract Website Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Website Signals": {
+      "main": [
+        [
+          {
+            "node": "Merge After Website Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Website - Skip Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Merge After Website Enrichment",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge After Website Enrichment": {
+      "main": [
+        [
+          {
+            "node": "AI Enrichment & Qualification Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Enrichment & Qualification Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output & Fallback Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output & Fallback Score": {
+      "main": [
+        [
+          {
+            "node": "Apply Qualification Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Qualification Rules": {
+      "main": [
+        [
+          {
+            "node": "IF Qualified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Qualified": {
+      "main": [
+        [
+          {
+            "node": "Final Data Quality Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tag - Rejected (Failed Qualification)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Data Quality Check": {
+      "main": [
+        [
+          {
+            "node": "IF Passes Quality Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Passes Quality Check": {
+      "main": [
+        [
+          {
+            "node": "Database Upsert - Leads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tag - Rejected (Failed Quality Check)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Database Upsert - Leads": {
+      "main": [
+        [
+          {
+            "node": "IF Outreach Enabled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Outreach Enabled": {
+      "main": [
+        [
+          {
+            "node": "Send to CRM / Outreach Tool",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Qualified + Rejected For Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag - Rejected (Failed Qualification)": {
+      "main": [
+        [
+          {
+            "node": "Merge Rejected Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag - Rejected (Failed Quality Check)": {
+      "main": [
+        [
+          {
+            "node": "Merge Rejected Leads",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Rejected Leads": {
+      "main": [
+        [
+          {
+            "node": "Insert Rejected Leads (DB)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to CRM / Outreach Tool": {
+      "main": [
+        [
+          {
+            "node": "Merge Qualified + Rejected For Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Rejected Leads (DB)": {
+      "main": [
+        [
+          {
+            "node": "Merge Qualified + Rejected For Stats",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Qualified + Rejected For Stats": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Execution Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Execution Metrics": {
+      "main": [
+        [
+          {
+            "node": "Insert Execution Log (DB)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Execution Log (DB)": {
+      "main": [
+        [
+          {
+            "node": "Respond - Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Error Log Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Error Log Record": {
+      "main": [
+        [
+          {
+            "node": "Insert Error Log (DB)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Lead Gen Request": {
+      "main": [
+        [
+          {
+            "node": "Validate Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Payload": {
+      "main": [
+        [
+          {
+            "node": "IF Payload Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Payload Valid": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond - Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Request": {
+      "main": [
+        [
+          {
+            "node": "Platform Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "pinData": {}
+}

@@ -10,6 +10,29 @@ import type { WorkflowSummary } from "@/types/domain";
  */
 export const catalogSeed: WorkflowSummary[] = [
   {
+    id: "wf-13",
+    slug: "multi-platform-lead-gen-ai-enrichment-pipeline",
+    title: "Multi-Platform Lead Gen & AI Enrichment Pipeline",
+    summary:
+      "Collect leads across Google Maps, Facebook, LinkedIn, and X, deduplicate and verify contacts, score ICP fit with Claude AI, and upsert clean leads to Postgres or Supabase.",
+    categories: ["lead-generation", "ai-llm"],
+    integrations: ["webhook", "google-places", "facebook-pages", "linkedin", "x-twitter", "openai", "airtable"],
+    tags: ["Lead generation", "AI enrichment", "ICP scoring", "Multi-platform"],
+    price: { amountCents: 9900, currency: "usd" },
+    vipIncluded: true,
+    roiHoursPerWeek: 20,
+    rating: null,
+    difficulty: "advanced",
+    setupMinutes: 45,
+    nodeCount: 51,
+    sandboxSupported: false,
+    status: "live",
+    publishedAt: "2026-12-10",
+    updatedAt: "2026-12-10",
+    currentVersion: "1.0.0",
+    popularityScore: 110,
+  },
+  {
     id: "wf-01",
     slug: "facebook-messenger-crm-google-sheets",
     title: "Facebook Messenger CRM Lead Capture & Google Sheets Sync",

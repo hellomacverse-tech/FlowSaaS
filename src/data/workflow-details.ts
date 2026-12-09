@@ -13,6 +13,39 @@ type DetailContent = {
 };
 
 const content: Record<string, DetailContent> = {
+  "multi-platform-lead-gen-ai-enrichment-pipeline": {
+    subtitle:
+      "Collect leads from Google Maps, Facebook, LinkedIn, and X, deduplicate and verify contacts, score ICP fit with Claude AI, and upsert into Postgres or Supabase.",
+    descriptionMd:
+      "**The problem:** Prospecting across multiple channels leaves teams with duplicate records, unverified emails, and hours of manual research before outreach.\n\n**The solution:** This 51-node pipeline ingests a webhook target brief, collects leads across Google Maps, Facebook, LinkedIn, and X with rate-limit guards, normalizes and deduplicates records, verifies emails, enriches websites, scores ICP fit with Claude AI (with rule-based fallback), and upserts qualified leads into Postgres or Supabase with full execution and error logging.",
+    n8nMinVersion: "1.60.0",
+    nodes: [
+      { name: "Lead Intake Webhook", type: "Webhook", purpose: "Receives target niche, platform, location, keywords, and ICP rules.", credentialsNeeded: null, notes: "", group: "trigger" },
+      { name: "Validate & Normalize Request", type: "Code", purpose: "Validates required fields and sets defaults for rate limit and lead caps.", credentialsNeeded: null, notes: "", group: "logic" },
+      { name: "Platform Router", type: "Switch", purpose: "Routes execution to Google Maps, Facebook, LinkedIn, or X collector branches.", credentialsNeeded: null, notes: "", group: "logic" },
+      { name: "Multi-Platform Collectors", type: "HTTP Request", purpose: "Fetches paginated leads from your configured data provider endpoints with rate-limit waits.", credentialsNeeded: "Provider API keys (Google Maps / Facebook / LinkedIn / X)", notes: "Replace placeholder provider URLs before running.", group: "data" },
+      { name: "Unify, Clean & Deduplicate", type: "Code", purpose: "Maps platform outputs into one schema, cleans fields, and merges duplicate leads.", credentialsNeeded: null, notes: "", group: "logic" },
+      { name: "Verify Email & Enrich Website", type: "HTTP Request", purpose: "Validates email deliverability and fetches website context when available.", credentialsNeeded: "Email Verification API key (optional)", notes: "Gracefully degrades if email verifier is unset.", group: "data" },
+      { name: "AI Enrichment & ICP Scoring Agent", type: "HTTP Request", purpose: "Uses Claude AI to summarize the business, score ICP fit, and draft an outreach angle.", credentialsNeeded: "Anthropic API key", notes: "Includes rule-based fallback scoring if AI fails.", group: "ai" },
+      { name: "Quality Filter & DB Upsert", type: "Postgres", purpose: "Checks existing leads, upserts qualified records, and logs rejected leads.", credentialsNeeded: "Postgres / Supabase credentials", notes: "Run schema.sql before first execution.", group: "data" },
+      { name: "Optional CRM Handoff", type: "HTTP Request", purpose: "Sends qualified leads to your CRM or outreach tool when enabled.", credentialsNeeded: "CRM / Outreach API key", notes: "Disabled by default for safe testing.", group: "output" },
+      { name: "Execution & Error Logging", type: "Postgres", purpose: "Writes run metrics to execution_logs and captures critical failures via Error Trigger.", credentialsNeeded: "Postgres / Supabase credentials", notes: "Set workflow Error Workflow to this workflow.", group: "logic" },
+    ],
+    howToSteps: [
+      { step: 1, name: "Import the JSON into n8n", text: "In n8n, open Workflows → Import from File and upload multi-platform-lead-gen-pipeline.json (51 nodes)." },
+      { step: 2, name: "Run schema.sql on Postgres or Supabase", text: "Execute the included schema.sql file to create leads, rejected_leads, execution_logs, and error_logs tables." },
+      { step: 3, name: "Create n8n credentials", text: "Add your Postgres/Supabase, Anthropic API, and chosen data provider credentials (plus optional Email Verification and CRM keys)." },
+      { step: 4, name: "Configure provider endpoints", text: "Replace the placeholder URLs in the GMaps, FB, LI, and X collector nodes with your real provider endpoints." },
+      { step: 5, name: "Set Error Workflow & run a test payload", text: "Assign this workflow as its own Error Workflow in settings, keep CRM handoff disabled, and test with a small lead_limit." },
+      { step: 6, name: "Activate for live runs", text: "Verify rows in leads and execution_logs, then enable CRM handoff if desired and activate the workflow." },
+    ],
+    faqs: [
+      { id: "f1", question: "Does this work with Supabase?", answerMd: "Yes — Supabase is Postgres-compatible, so `schema.sql` and all 5 Postgres nodes work with Supabase without changes.", answerPlain: "Yes — Supabase is Postgres-compatible, so schema.sql and all 5 Postgres nodes work with Supabase without changes." },
+      { id: "f2", question: "Are data provider APIs included in the template?", answerMd: "No — the collector nodes ship with placeholder URLs so you can plug in your own compliant providers (such as Apify, SerpAPI, or official APIs).", answerPlain: "No — the collector nodes ship with placeholder URLs so you can plug in your own compliant providers (such as Apify, SerpAPI, or official APIs)." },
+      { id: "f3", question: "What happens if the AI enrichment API fails?", answerMd: "Every external call has `continueOnFail` and retry logic, and a rule-based fallback scorer ensures leads still complete the pipeline without crashing the run.", answerPlain: "Every external call has continueOnFail and retry logic, and a rule-based fallback scorer ensures leads still complete the pipeline without crashing the run." },
+      { id: "f4", question: "Can I use Google Sheets or Airtable instead of Postgres?", answerMd: "Yes — swap the 5 Postgres nodes with Google Sheets or Airtable nodes; the upstream JSON payload structure stays identical.", answerPlain: "Yes — swap the 5 Postgres nodes with Google Sheets or Airtable nodes; the upstream JSON payload structure stays identical." },
+    ],
+  },
   "facebook-messenger-crm-google-sheets": {
     subtitle:
       "Every Messenger conversation becomes a scored, de-duplicated lead row in Google Sheets — with an instant reply and a team alert.",
