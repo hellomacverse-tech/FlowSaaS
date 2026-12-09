@@ -2,20 +2,48 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import type { User } from "@supabase/supabase-js";
 import { Menu, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { Button } from "@/components/ui/Button";
 import { primaryNav } from "@/config/nav";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/cn";
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const supabase = createBrowserSupabaseClient();
+    let mounted = true;
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (mounted) {
+        setUser(data.user ?? null);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        setUser(session?.user ?? null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -43,6 +71,14 @@ export function Navbar() {
       document.body.style.overflow = "";
     };
   }, [menuOpen]);
+
+  async function handleSignOut() {
+    const supabase = createBrowserSupabaseClient();
+    await supabase.auth.signOut();
+    setUser(null);
+    setMenuOpen(false);
+    router.refresh();
+  }
 
   function handleSheetKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
@@ -92,15 +128,32 @@ export function Navbar() {
             <Button asChild variant="secondary-outline" size="sm" className="text-xs xl:text-sm px-3">
               <Link href="/workflows">Workflows</Link>
             </Button>
-            <Link
-              href="/login"
-              className="text-xs xl:text-sm font-medium text-ink-2 hover:text-violet-600 transition-colors px-1.5"
-            >
-              Sign In
-            </Link>
-            <Button asChild variant="primary" size="sm" className="text-xs xl:text-sm">
-              <Link href="/signup">Get Started</Link>
-            </Button>
+            {user ? (
+              <>
+                <Button asChild variant="primary" size="sm" className="text-xs xl:text-sm">
+                  <Link href={"/library" as never}>Dashboard</Link>
+                </Button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="text-xs xl:text-sm font-medium text-ink-2 hover:text-violet-600 transition-colors px-1.5"
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="text-xs xl:text-sm font-medium text-ink-2 hover:text-violet-600 transition-colors px-1.5"
+                >
+                  Sign In
+                </Link>
+                <Button asChild variant="primary" size="sm" className="text-xs xl:text-sm">
+                  <Link href="/signup">Get Started</Link>
+                </Button>
+              </>
+            )}
           </div>
 
           <button
@@ -155,12 +208,25 @@ export function Navbar() {
             <Button asChild variant="secondary-outline" size="lg">
               <Link href="/workflows">Browse Workflows</Link>
             </Button>
-            <Button asChild variant="secondary-outline" size="lg">
-              <Link href="/login">Sign In</Link>
-            </Button>
-            <Button asChild variant="primary" size="lg">
-              <Link href="/signup">Get Started Free</Link>
-            </Button>
+            {user ? (
+              <>
+                <Button asChild variant="primary" size="lg">
+                  <Link href={"/library" as never}>Dashboard</Link>
+                </Button>
+                <Button type="button" variant="secondary-outline" size="lg" onClick={handleSignOut}>
+                  Sign Out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild variant="secondary-outline" size="lg">
+                  <Link href="/login">Sign In</Link>
+                </Button>
+                <Button asChild variant="primary" size="lg">
+                  <Link href="/signup">Get Started Free</Link>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       ) : null}
