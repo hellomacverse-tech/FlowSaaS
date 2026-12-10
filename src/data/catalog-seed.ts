@@ -14,7 +14,7 @@ export const catalogSeed: WorkflowSummary[] = [
     slug: "multi-platform-lead-gen-ai-enrichment-pipeline",
     title: "Multi-Platform Lead Gen & AI Enrichment Pipeline",
     summary:
-      "Collect leads across Google Maps, Facebook, LinkedIn, and X, deduplicate and verify contacts, score ICP fit with Claude AI, and upsert clean leads to Postgres or Supabase.",
+      "Turn Google Maps, Facebook, LinkedIn, and X into a verified, Claude-scored lead pipeline — deduplicated and upserted cleanly into Postgres or Supabase in ~45 minutes.",
     categories: ["lead-generation", "ai-llm"],
     integrations: ["webhook", "google-places", "facebook-pages", "linkedin", "x-twitter", "openai", "airtable"],
     tags: ["Lead generation", "AI enrichment", "ICP scoring", "Multi-platform"],
@@ -30,7 +30,7 @@ export const catalogSeed: WorkflowSummary[] = [
     publishedAt: "2026-12-10",
     updatedAt: "2026-12-10",
     currentVersion: "1.0.0",
-    popularityScore: 110,
+    popularityScore: 92,
   },
   {
     id: "wf-01",

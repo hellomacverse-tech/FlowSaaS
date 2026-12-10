@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Lock, Check, Download } from "lucide-react";
+import { Lock, Check, Download, Sparkles, Wrench } from "lucide-react";
 import { DeployButton } from "./DeployButton";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { WorkflowDetail } from "@/types/domain";
+
+type SetupTier = "self" | "dfy";
+
+const DFY_SUPPORTED_SLUGS = new Set([
+  "multi-platform-lead-gen-ai-enrichment-pipeline",
+]);
+
+const DFY_PRICE_CENTS = 29900;
 
 function formatPrice(cents: number): string {
   return `$${(cents / 100).toFixed(0)}`;
@@ -49,8 +57,13 @@ function useEntitlement(slug: string): EntitlementState {
 
 export function PurchaseBox({ workflow }: { workflow: WorkflowDetail }) {
   const entitlement = useEntitlement(workflow.slug);
+  const supportsDfy = DFY_SUPPORTED_SLUGS.has(workflow.slug);
+  const [selectedTier, setSelectedTier] = useState<SetupTier>("self");
   const [loading, setLoading] = useState<"buy" | "vip" | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const activeAmountCents =
+    supportsDfy && selectedTier === "dfy" ? DFY_PRICE_CENTS : workflow.price.amountCents;
 
   async function startCheckout(kind: "buy" | "vip") {
     setLoading(kind);
@@ -58,7 +71,11 @@ export function PurchaseBox({ workflow }: { workflow: WorkflowDetail }) {
     try {
       const body =
         kind === "buy"
-          ? { kind: "workflow" as const, slug: workflow.slug }
+          ? {
+              kind: "workflow" as const,
+              slug: workflow.slug,
+              ...(supportsDfy ? { setupTier: selectedTier, priceCents: activeAmountCents } : {}),
+            }
           : { kind: "vip" as const, interval: "month" as const };
 
       const response = await fetch("/api/checkout", {
@@ -96,8 +113,73 @@ export function PurchaseBox({ workflow }: { workflow: WorkflowDetail }) {
         </>
       ) : (
         <>
-          <p className="text-3xl font-extrabold text-ink">{formatPrice(workflow.price.amountCents)}</p>
-          <p className="text-sm text-muted">one-time</p>
+          {supportsDfy ? (
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Choose setup option
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setSelectedTier("self")}
+                className={`w-full rounded-xl border p-3.5 text-left transition ${
+                  selectedTier === "self"
+                    ? "border-violet-500 bg-violet-50/70 ring-1 ring-violet-500"
+                    : "border-line bg-white hover:border-violet-300"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-ink">
+                    <Wrench size={14} className="text-violet-600" />
+                    Self-Setup
+                  </span>
+                  <span className="text-lg font-extrabold text-ink">
+                    {formatPrice(workflow.price.amountCents)}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-ink-2">
+                  51-node JSON, schema.sql & step-by-step setup guide for your team.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedTier("dfy")}
+                className={`w-full rounded-xl border p-3.5 text-left transition ${
+                  selectedTier === "dfy"
+                    ? "border-violet-500 bg-violet-50/70 ring-1 ring-violet-500"
+                    : "border-line bg-white hover:border-violet-300"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-ink">
+                    <Sparkles size={14} className="text-teal-700" />
+                    Done-For-You Setup
+                  </span>
+                  <span className="text-lg font-extrabold text-ink">
+                    {formatPrice(DFY_PRICE_CENTS)}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-ink-2">
+                  We run schema.sql, wire credentials & endpoints, and test safely (outreach_enabled: false).
+                </p>
+              </button>
+
+              <div className="pt-1">
+                <p className="text-3xl font-extrabold text-ink">{formatPrice(activeAmountCents)}</p>
+                <p className="text-xs text-muted">
+                  {selectedTier === "dfy"
+                    ? "one-time · full guided setup included"
+                    : "one-time · instant workflow & SQL download"}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="text-3xl font-extrabold text-ink">{formatPrice(workflow.price.amountCents)}</p>
+              <p className="text-sm text-muted">one-time</p>
+            </>
+          )}
 
           <div className="my-4 flex items-center gap-3 text-xs text-muted">
             <span className="h-px flex-1 bg-line" />
@@ -123,7 +205,7 @@ export function PurchaseBox({ workflow }: { workflow: WorkflowDetail }) {
             disabled={loading !== null}
             onClick={() => startCheckout("buy")}
           >
-            Buy Now — {formatPrice(workflow.price.amountCents)}
+            Buy Now — {formatPrice(activeAmountCents)}
           </Button>
           <Button
             size="lg"

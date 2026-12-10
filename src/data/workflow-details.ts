@@ -15,37 +15,110 @@ type DetailContent = {
 const content: Record<string, DetailContent> = {
   "multi-platform-lead-gen-ai-enrichment-pipeline": {
     subtitle:
-      "Collect leads from Google Maps, Facebook, LinkedIn, and X, deduplicate and verify contacts, score ICP fit with Claude AI, and upsert into Postgres or Supabase.",
+      "Turn Google Maps, Facebook, LinkedIn, and X into a verified, Claude-scored lead pipeline — deduplicated and upserted cleanly into Postgres or Supabase.",
     descriptionMd:
       "**The problem:** Prospecting across multiple channels leaves teams with duplicate records, unverified emails, and hours of manual research before outreach.\n\n**The solution:** This 51-node pipeline ingests a webhook target brief, collects leads across Google Maps, Facebook, LinkedIn, and X with rate-limit guards, normalizes and deduplicates records, verifies emails, enriches websites, scores ICP fit with Claude AI (with rule-based fallback), and upserts qualified leads into Postgres or Supabase with full execution and error logging.",
     n8nMinVersion: "1.60.0",
     nodes: [
-      { name: "Lead Intake Webhook", type: "Webhook", purpose: "Receives target niche, platform, location, keywords, and ICP rules.", credentialsNeeded: null, notes: "", group: "trigger" },
-      { name: "Validate & Normalize Request", type: "Code", purpose: "Validates required fields and sets defaults for rate limit and lead caps.", credentialsNeeded: null, notes: "", group: "logic" },
-      { name: "Platform Router", type: "Switch", purpose: "Routes execution to Google Maps, Facebook, LinkedIn, or X collector branches.", credentialsNeeded: null, notes: "", group: "logic" },
-      { name: "Multi-Platform Collectors", type: "HTTP Request", purpose: "Fetches paginated leads from your configured data provider endpoints with rate-limit waits.", credentialsNeeded: "Provider API keys (Google Maps / Facebook / LinkedIn / X)", notes: "Replace placeholder provider URLs before running.", group: "data" },
-      { name: "Unify, Clean & Deduplicate", type: "Code", purpose: "Maps platform outputs into one schema, cleans fields, and merges duplicate leads.", credentialsNeeded: null, notes: "", group: "logic" },
-      { name: "Verify Email & Enrich Website", type: "HTTP Request", purpose: "Validates email deliverability and fetches website context when available.", credentialsNeeded: "Email Verification API key (optional)", notes: "Gracefully degrades if email verifier is unset.", group: "data" },
-      { name: "AI Enrichment & ICP Scoring Agent", type: "HTTP Request", purpose: "Uses Claude AI to summarize the business, score ICP fit, and draft an outreach angle.", credentialsNeeded: "Anthropic API key", notes: "Includes rule-based fallback scoring if AI fails.", group: "ai" },
-      { name: "Quality Filter & DB Upsert", type: "Postgres", purpose: "Checks existing leads, upserts qualified records, and logs rejected leads.", credentialsNeeded: "Postgres / Supabase credentials", notes: "Run schema.sql before first execution.", group: "data" },
-      { name: "Optional CRM Handoff", type: "HTTP Request", purpose: "Sends qualified leads to your CRM or outreach tool when enabled.", credentialsNeeded: "CRM / Outreach API key", notes: "Disabled by default for safe testing.", group: "output" },
-      { name: "Execution & Error Logging", type: "Postgres", purpose: "Writes run metrics to execution_logs and captures critical failures via Error Trigger.", credentialsNeeded: "Postgres / Supabase credentials", notes: "Set workflow Error Workflow to this workflow.", group: "logic" },
+      {
+        name: "Target Brief Webhook",
+        type: "Webhook",
+        purpose: "Receives lead-generation parameters, ICP criteria, and run configuration.",
+        credentialsNeeded: null,
+        notes: "Keeps outreach_enabled: false by default until you verify lead quality.",
+        group: "trigger",
+      },
+      {
+        name: "Multi-Source Collectors",
+        type: "HTTP Request",
+        purpose: "Fetches prospects from Google Maps, Facebook, LinkedIn, and X with rate limits and pagination caps.",
+        credentialsNeeded: "Provider API keys (Google Maps, Facebook, LinkedIn, X)",
+        notes: "Replace placeholder endpoints with your live data provider URLs.",
+        group: "data",
+      },
+      {
+        name: "Normalize & Deduplicate",
+        type: "Code",
+        purpose: "Standardizes lead fields, filters invalid/rejected records, and checks existing leads in Postgres/Supabase.",
+        credentialsNeeded: "Postgres / Supabase credentials",
+        notes: "Logs rejected leads cleanly so nothing is silently lost.",
+        group: "logic",
+      },
+      {
+        name: "Verify & Enrich Company Data",
+        type: "HTTP Request",
+        purpose: "Verifies contact emails and enriches company/website context before scoring.",
+        credentialsNeeded: "Email verification API key (optional)",
+        notes: "",
+        group: "data",
+      },
+      {
+        name: "Claude ICP Lead Scorer",
+        type: "Anthropic",
+        purpose: "Evaluates ICP fit and lead quality using Claude with an automatic rule-based fallback.",
+        credentialsNeeded: "Anthropic API key (claude-sonnet-4-6)",
+        notes: "Includes deterministic fallback scoring if AI is unavailable.",
+        group: "ai",
+      },
+      {
+        name: "Upsert Leads & Audit Logs",
+        type: "Postgres",
+        purpose: "Upserts qualified leads and records execution and error logs in Postgres or Supabase.",
+        credentialsNeeded: "Postgres / Supabase credentials",
+        notes: "Run schema.sql first to create leads, rejected_leads, execution_logs, and error_logs tables.",
+        group: "output",
+      },
     ],
     howToSteps: [
-      { step: 1, name: "Import the JSON into n8n", text: "In n8n, open Workflows → Import from File and upload multi-platform-lead-gen-pipeline.json (51 nodes)." },
-      { step: 2, name: "Run schema.sql on Postgres or Supabase", text: "Execute the included schema.sql file to create leads, rejected_leads, execution_logs, and error_logs tables." },
-      { step: 3, name: "Create n8n credentials", text: "Add your Postgres/Supabase, Anthropic API, and chosen data provider credentials (plus optional Email Verification and CRM keys)." },
-      { step: 4, name: "Configure provider endpoints", text: "Replace the placeholder URLs in the GMaps, FB, LI, and X collector nodes with your real provider endpoints." },
-      { step: 5, name: "Set Error Workflow & run a test payload", text: "Assign this workflow as its own Error Workflow in settings, keep CRM handoff disabled, and test with a small lead_limit." },
-      { step: 6, name: "Activate for live runs", text: "Verify rows in leads and execution_logs, then enable CRM handoff if desired and activate the workflow." },
+      {
+        step: 1,
+        name: "Run schema.sql in Postgres or Supabase",
+        text: "Execute the provided schema.sql to create the leads, rejected_leads, execution_logs, and error_logs tables.",
+      },
+      {
+        step: 2,
+        name: "Import the JSON workflow into n8n",
+        text: "Open n8n, choose Import from File, and import the downloaded 51-node workflow JSON.",
+      },
+      {
+        step: 3,
+        name: "Configure credentials and provider endpoints",
+        text: "Connect your Postgres/Supabase, Anthropic, and lead-source credentials in n8n Credentials, and replace placeholder provider URLs.",
+      },
+      {
+        step: 4,
+        name: "Test safely before enabling outreach",
+        text: "Run a test brief with outreach_enabled set to false, inspect leads and execution_logs, then activate.",
+      },
     ],
     faqs: [
-      { id: "f1", question: "Does this work with Supabase?", answerMd: "Yes — Supabase is Postgres-compatible, so `schema.sql` and all 5 Postgres nodes work with Supabase without changes.", answerPlain: "Yes — Supabase is Postgres-compatible, so schema.sql and all 5 Postgres nodes work with Supabase without changes." },
-      { id: "f2", question: "Are data provider APIs included in the template?", answerMd: "No — the collector nodes ship with placeholder URLs so you can plug in your own compliant providers (such as Apify, SerpAPI, or official APIs).", answerPlain: "No — the collector nodes ship with placeholder URLs so you can plug in your own compliant providers (such as Apify, SerpAPI, or official APIs)." },
-      { id: "f3", question: "What happens if the AI enrichment API fails?", answerMd: "Every external call has `continueOnFail` and retry logic, and a rule-based fallback scorer ensures leads still complete the pipeline without crashing the run.", answerPlain: "Every external call has continueOnFail and retry logic, and a rule-based fallback scorer ensures leads still complete the pipeline without crashing the run." },
-      { id: "f4", question: "Can I use Google Sheets or Airtable instead of Postgres?", answerMd: "Yes — swap the 5 Postgres nodes with Google Sheets or Airtable nodes; the upstream JSON payload structure stays identical.", answerPlain: "Yes — swap the 5 Postgres nodes with Google Sheets or Airtable nodes; the upstream JSON payload structure stays identical." },
+      {
+        id: "f1",
+        question: "What is the difference between Self-Setup ($99) and Done-For-You ($299)?",
+        answerMd:
+          "Self-Setup ($99) gives you the full 51-node JSON workflow, schema.sql, and setup guide so your team can deploy it directly. Done-For-You ($299) includes our team configuring the schema, credentials, endpoints, and test run for you.",
+        answerPlain:
+          "Self-Setup ($99) gives you the full 51-node JSON workflow, schema.sql, and setup guide so your team can deploy it directly. Done-For-You ($299) includes our team configuring the schema, credentials, endpoints, and test run for you.",
+      },
+      {
+        id: "f2",
+        question: "Does it send outreach messages automatically on the first run?",
+        answerMd:
+          "No. Outreach is safely gated behind outreach_enabled: false by default so you can verify enriched leads and ICP scores before activating outbound actions.",
+        answerPlain:
+          "No. Outreach is safely gated behind outreach_enabled: false by default so you can verify enriched leads and ICP scores before activating outbound actions.",
+      },
+      {
+        id: "f3",
+        question: "Can we use Airtable or Google Sheets instead of Postgres/Supabase?",
+        answerMd:
+          "The workflow is built natively for Postgres/Supabase with schema.sql, and you can also swap or extend the database nodes if your stack uses Airtable or Sheets.",
+        answerPlain:
+          "The workflow is built natively for Postgres/Supabase with schema.sql, and you can also swap or extend the database nodes if your stack uses Airtable or Sheets.",
+      },
     ],
   },
+  
   "facebook-messenger-crm-google-sheets": {
     subtitle:
       "Every Messenger conversation becomes a scored, de-duplicated lead row in Google Sheets — with an instant reply and a team alert.",

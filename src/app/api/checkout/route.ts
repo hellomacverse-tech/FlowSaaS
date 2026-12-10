@@ -7,6 +7,12 @@ import { siteConfig } from "@/config/site";
 
 export const runtime = "nodejs";
 
+const DFY_SUPPORTED_SLUGS = new Set([
+  "multi-platform-lead-gen-ai-enrichment-pipeline",
+]);
+
+const DFY_PRICE_CENTS = 29900;
+
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -14,6 +20,12 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ ok: false, error: "invalid-json" }, { status: 400 });
   }
+
+  const rawSetupTier =
+    typeof body === "object" && body !== null && "setupTier" in body
+      ? (body as { setupTier?: unknown }).setupTier
+      : undefined;
+  const setupTier: "self" | "dfy" = rawSetupTier === "dfy" ? "dfy" : "self";
 
   const parsed = checkoutRequestSchema.safeParse(body);
   if (!parsed.success) {
@@ -52,10 +64,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "workflow-not-found" }, { status: 404 });
     }
 
+    const isDfy =
+      setupTier === "dfy" && DFY_SUPPORTED_SLUGS.has(workflow.slug as string);
+
+    const finalPriceCents = isDfy
+      ? DFY_PRICE_CENTS
+      : (workflow.price_cents as number);
+
+    const finalTitle = isDfy
+      ? `${workflow.title as string} — Done-For-You Setup`
+      : (workflow.title as string);
+
     const result = await paymentProvider.createWorkflowCheckout({
       workflowId: workflow.id as string,
-      workflowTitle: workflow.title as string,
-      priceCents: workflow.price_cents as number,
+      workflowTitle: finalTitle,
+      priceCents: finalPriceCents,
       currency: (workflow.currency as string) ?? "usd",
       userId: user?.id,
       userEmail: user?.email,
