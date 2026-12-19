@@ -29,6 +29,8 @@ export const ALLOWED_NODE_TYPES = new Set([
   "n8n-nodes-base.errorTrigger",
   "n8n-nodes-base.stickyNote",
   "n8n-nodes-base.noOp",
+  "n8n-nodes-base.merge",
+  "n8n-nodes-base.postgres",
   "@n8n/n8n-nodes-langchain.openAi",
 ]);
 
