@@ -579,13 +579,7 @@
       },
       "notesInFlow": true,
       "notes": "STAGE 8: cross-execution duplicate check. Swap this single node for MySQL/Supabase/Airtable equivalent (STAGE 16).",
-      "continueOnFail": true,
-      "credentials": {
-        "postgres": {
-          "id": "PLACEHOLDER_POSTGRES_CRED",
-          "name": "Leads Postgres DB"
-        }
-      }
+      "continueOnFail": true
     },
     {
       "id": "deduplicate_and_merge_sources",
@@ -930,13 +924,7 @@
       "notes": "STAGE 16: swap this node type for MySQL/Supabase/Airtable/Google Sheets node while keeping upsert-by-lead_id semantics; everything upstream is DB-agnostic JSON.",
       "continueOnFail": true,
       "retryOnFail": true,
-      "maxTries": 3,
-      "credentials": {
-        "postgres": {
-          "id": "PLACEHOLDER_POSTGRES_CRED",
-          "name": "Leads Postgres DB"
-        }
-      }
+      "maxTries": 3
     },
     {
       "id": "if_outreach_enabled",
@@ -1057,13 +1045,7 @@
       },
       "notesInFlow": true,
       "notes": "STAGE 14: quarantines rejected leads with a reason instead of silently discarding them.",
-      "continueOnFail": true,
-      "credentials": {
-        "postgres": {
-          "id": "PLACEHOLDER_POSTGRES_CRED",
-          "name": "Leads Postgres DB"
-        }
-      }
+      "continueOnFail": true
     },
     {
       "id": "merge_qualified_+_rejected_for_stats",
@@ -1112,13 +1094,7 @@
       },
       "notesInFlow": true,
       "notes": "STAGE 20: persists the observability record for every run.",
-      "continueOnFail": true,
-      "credentials": {
-        "postgres": {
-          "id": "PLACEHOLDER_POSTGRES_CRED",
-          "name": "Leads Postgres DB"
-        }
-      }
+      "continueOnFail": true
     },
     {
       "id": "respond_-_success",
@@ -1182,13 +1158,7 @@
       },
       "notesInFlow": true,
       "notes": "STAGE 18: durable record of critical failures for observability/alerting.",
-      "continueOnFail": true,
-      "credentials": {
-        "postgres": {
-          "id": "PLACEHOLDER_POSTGRES_CRED",
-          "name": "Leads Postgres DB"
-        }
-      }
+      "continueOnFail": true
     }
   ],
   "connections": {
@@ -1779,6 +1749,5 @@
     "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner",
     "errorWorkflow": ""
-  },
-  "pinData": {}
+  }
 }
