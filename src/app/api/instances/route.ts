@@ -6,6 +6,7 @@ import { safeFetch } from "@/lib/security/safe-fetch";
 import { encryptSecret, maskSecret } from "@/lib/crypto";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -95,7 +96,9 @@ export async function POST(request: Request) {
     .single();
 
   if (error || !instance) {
-    console.error("Failed to store n8n instance:", error);
+    log.error("instances.store_failed", {
+      error: error instanceof Error ? error.message : String(error ?? "empty_result"),
+    });
     return NextResponse.json({ ok: false, error: "insert-failed" }, { status: 500 });
   }
 

@@ -10,6 +10,7 @@ import { getClientIp, hashIp } from "@/lib/hash";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { env } from "@/lib/env";
 import { callN8n, N8nCallError } from "@/lib/n8n/client";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -83,7 +84,9 @@ export async function POST(request: Request) {
     .single();
 
   if (error || !run) {
-    console.error("Failed to create sandbox run:", error);
+    log.error("sandbox.create_failed", {
+      error: error instanceof Error ? error.message : String(error ?? "empty_result"),
+    });
     return NextResponse.json({ ok: false, error: "insert-failed" }, { status: 500 });
   }
 
@@ -102,7 +105,10 @@ export async function POST(request: Request) {
       // (Section 7.3 step 5) will surface this as a timeout either way, and
       // that's a friendlier failure mode than a 500 on the initial POST.
       const kind = err instanceof N8nCallError ? err.kind : "unknown";
-      console.error(`Failed to start n8n sandbox workflow (${kind}):`, err);
+      log.error("sandbox.n8n_start_failed", {
+        kind,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
   // In mock mode, nothing else needs to happen here — progress is derived

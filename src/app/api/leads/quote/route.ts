@@ -6,6 +6,7 @@ import { checkRateLimit } from "@/lib/ratelimit";
 import { getClientIp, hashIp } from "@/lib/hash";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -62,7 +63,9 @@ export async function POST(request: Request) {
     .single();
 
   if (error || !lead) {
-    console.error("Failed to insert lead:", error);
+    log.error("leads.quote_insert_failed", {
+      error: error instanceof Error ? error.message : String(error ?? "empty_result"),
+    });
     return NextResponse.json({ ok: false, error: "insert-failed" }, { status: 500 });
   }
 
@@ -77,7 +80,11 @@ export async function POST(request: Request) {
     }),
   ]);
   for (const result of results) {
-    if (result.status === "rejected") console.error("Lead email failed:", result.reason);
+    if (result.status === "rejected") {
+      log.error("leads.quote_email_failed", {
+        reason: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
+    }
   }
 
   return NextResponse.json({ ok: true, leadId: lead.id as string });

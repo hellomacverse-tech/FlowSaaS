@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { checkEntitlement } from "@/lib/entitlements";
 import { getClientIp } from "@/lib/hash";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -58,7 +59,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ work
     .createSignedUrl(latestVersion.storage_path as string, SIGNED_URL_TTL_SECONDS);
 
   if (signError || !signed) {
-    console.error("Failed to sign download URL:", signError);
+    log.error("download.sign_failed", {
+      error: signError instanceof Error ? signError.message : String(signError ?? "empty_result"),
+    });
     return NextResponse.json({ ok: false, error: "sign-failed" }, { status: 500 });
   }
 

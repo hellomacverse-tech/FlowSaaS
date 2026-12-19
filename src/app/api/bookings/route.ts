@@ -6,6 +6,7 @@ import { checkRateLimit } from "@/lib/ratelimit";
 import { getClientIp, hashIp } from "@/lib/hash";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -50,7 +51,9 @@ export async function POST(request: Request) {
     .single<{ slot_id: string; ok: boolean }>();
 
   if (slotError) {
-    console.error("book_slot RPC failed:", slotError);
+    log.error("booking.slot_rpc_failed", {
+      error: slotError instanceof Error ? slotError.message : String(slotError),
+    });
     return NextResponse.json({ ok: false, error: "insert-failed" }, { status: 500 });
   }
   if (!slotResult?.ok) {
@@ -78,7 +81,9 @@ export async function POST(request: Request) {
     .single();
 
   if (leadError || !lead) {
-    console.error("Failed to insert lead for booking:", leadError);
+    log.error("booking.lead_insert_failed", {
+      error: leadError instanceof Error ? leadError.message : String(leadError ?? "empty_result"),
+    });
     return NextResponse.json({ ok: false, error: "insert-failed" }, { status: 500 });
   }
 
@@ -89,7 +94,9 @@ export async function POST(request: Request) {
     .single();
 
   if (bookingError || !booking) {
-    console.error("Failed to insert booking:", bookingError);
+    log.error("booking.insert_failed", {
+      error: bookingError instanceof Error ? bookingError.message : String(bookingError ?? "empty_result"),
+    });
     return NextResponse.json({ ok: false, error: "insert-failed" }, { status: 500 });
   }
 
@@ -112,7 +119,11 @@ export async function POST(request: Request) {
     }),
   ]);
   for (const result of results) {
-    if (result.status === "rejected") console.error("Booking email failed:", result.reason);
+    if (result.status === "rejected") {
+      log.error("booking.email_failed", {
+        reason: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
+    }
   }
 
   return NextResponse.json({ ok: true, bookingId: booking.id as string });

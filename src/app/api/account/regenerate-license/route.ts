@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,9 @@ export async function POST() {
   const service = createServiceClient();
   const { data: generated, error: genError } = await service.rpc("generate_license_key").single<string>();
   if (genError || !generated) {
-    console.error("Failed to generate license key:", genError);
+    log.error("license.regenerate_failed", {
+      error: genError instanceof Error ? genError.message : String(genError ?? "empty_result"),
+    });
     return NextResponse.json({ ok: false, error: "generate-failed" }, { status: 500 });
   }
 

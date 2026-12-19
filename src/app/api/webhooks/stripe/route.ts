@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { stripe } from "@/lib/payments/stripe";
 import { createServiceClient } from "@/lib/supabase/service";
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 import {
   handleCheckoutCompleted,
   handleSubscriptionUpsert,
@@ -38,7 +39,9 @@ export async function POST(request: Request) {
   try {
     event = stripe.webhooks.constructEvent(rawBody, signature, env.STRIPE_WEBHOOK_SECRET);
   } catch (err) {
-    console.error("Stripe webhook signature verification failed:", err);
+    log.error("webhooks.stripe.signature_failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
     return NextResponse.json({ error: "invalid-signature" }, { status: 400 });
   }
 
@@ -76,7 +79,10 @@ export async function POST(request: Request) {
         break;
     }
   } catch (err) {
-    console.error(`Stripe webhook handler failed for ${event.type}:`, err);
+    log.error("webhooks.stripe.handler_failed", {
+      eventType: event.type,
+      error: err instanceof Error ? err.message : String(err),
+    });
     // Let Stripe retry: remove the idempotency claim so a transient DB
     // error doesn't permanently swallow the event.
     await service.from("stripe_events").delete().eq("id", event.id);

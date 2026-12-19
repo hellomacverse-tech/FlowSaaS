@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createServiceClient } from "@/lib/supabase/service";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -36,7 +37,9 @@ export async function GET(request: Request) {
     .order("starts_at", { ascending: true });
 
   if (error) {
-    console.error("Failed to load booking slots:", error);
+    log.error("booking_slots.load_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return NextResponse.json({ ok: false, error: "query-failed" }, { status: 500 });
   }
 

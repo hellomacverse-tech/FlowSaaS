@@ -4,6 +4,7 @@ import { paymentProvider } from "@/lib/payments/stripe";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { siteConfig } from "@/config/site";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -87,7 +88,9 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, url: result.url });
   } catch (err) {
-    console.error("Checkout session creation failed:", err);
+    log.error("checkout.session_failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
     return NextResponse.json({ ok: false, error: "checkout-failed" }, { status: 500 });
   }
 }

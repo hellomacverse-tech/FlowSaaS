@@ -9,6 +9,7 @@ import { safeFetch } from "@/lib/security/safe-fetch";
 import { decryptSecret } from "@/lib/crypto";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -73,7 +74,7 @@ export async function POST(request: Request) {
     prepared = prepareForDeploy(await file.text(), { title: workflow.title as string, version: workflow.current_version as string });
   } catch (err) {
     const errors = err instanceof DeployPrepError ? err.errors : ["Unexpected validation failure."];
-    console.error("Deploy prep failed:", errors);
+    log.error("deploy.prep_failed", { errors });
     return NextResponse.json({ ok: false, error: "invalid-workflow-file", details: errors }, { status: 500 });
   }
 

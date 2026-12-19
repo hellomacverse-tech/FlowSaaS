@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { buildMockSnapshot, getSandboxSteps, snapshotFromRow, TERMINAL, type Snapshot } from "@/lib/sandbox/state";
 import { env } from "@/lib/env";
+import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -106,7 +107,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ runI
             controller.close();
           }
         } catch (err) {
-          console.error("Sandbox stream tick failed:", err);
+          log.error("sandbox.stream_tick_failed", {
+            runId,
+            error: err instanceof Error ? err.message : String(err),
+          });
           clearInterval(interval);
           closed = true;
           controller.close();
