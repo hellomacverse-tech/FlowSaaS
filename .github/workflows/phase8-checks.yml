@@ -39,7 +39,25 @@ jobs:
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
       - run: pnpm generate:workflows && pnpm seed
-      - run: pnpm vitest run --config vitest.integration.config.ts
+      - name: Build and start Next.js for integration tests
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          STRIPE_WEBHOOK_SECRET: whsec_test_secret_for_ci_check_123456
+          N8N_WEBHOOK_SIGNING_SECRET: ${{ secrets.N8N_WEBHOOK_SIGNING_SECRET }}
+        run: |
+          pnpm build
+          pnpm exec next start -H 127.0.0.1 -p 3000 > /tmp/next.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/api/webhooks/stripe >/dev/null 2>&1 || curl -s http://127.0.0.1:3000 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
+      - name: Run integration tests
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          STRIPE_WEBHOOK_SECRET: whsec_test_secret_for_ci_check_123456
+        run: pnpm vitest run --config vitest.integration.config.ts
       - run: pnpm audit:pseo && pnpm audit:links
       - run: pnpm audit:pseo:db && pnpm audit:links:db
 
