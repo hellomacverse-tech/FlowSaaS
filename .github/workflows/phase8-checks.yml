@@ -38,7 +38,7 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
-      - run: pnpm generate:workflows && pnpm seed && pnpm seed:pairs
+      - run: pnpm generate:workflows && pnpm seed
       - run: pnpm vitest run --config vitest.integration.config.ts
       - run: pnpm audit:pseo && pnpm audit:links
       - run: pnpm audit:pseo:db && pnpm audit:links:db
