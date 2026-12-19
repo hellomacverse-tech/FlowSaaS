@@ -45,7 +45,7 @@ const nodeSchema = z
     type: z.string(),
     typeVersion: z.number(),
     position: z.tuple([z.number(), z.number()]),
-    parameters: z.record(z.unknown()),
+    parameters: z.record(z.string(), z.unknown()),
   })
   .passthrough();
 
@@ -53,9 +53,9 @@ export const n8nWorkflowSchema = z
   .object({
     name: z.string(),
     nodes: z.array(nodeSchema),
-    connections: z.record(z.unknown()),
+    connections: z.record(z.string(), z.unknown()),
     active: z.boolean().optional(),
-    settings: z.record(z.unknown()).optional(),
+    settings: z.record(z.string(), z.unknown()).optional(),
   })
   .passthrough();
 
