@@ -28,7 +28,7 @@ export const quoteRequestSchema = z.object({
   consent: z.literal(true, { message: "Please confirm you agree to be contacted." }),
   honeypot: z.string().max(0).optional().default(""),
   turnstileToken: z.string().min(1),
-  utm: z.record(z.string()).optional(),
+  utm: z.record(z.string(), z.string()).optional(),
 });
 export type QuoteRequest = z.infer<typeof quoteRequestSchema>;
 
