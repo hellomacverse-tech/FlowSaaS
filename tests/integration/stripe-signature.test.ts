@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import Stripe from 'stripe';
 
-const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
+const rawBase = process.env.BASE_URL?.trim();
+const BASE = rawBase && /^https?:\/\//.test(rawBase) ? rawBase.replace(/\/+$/, '') : 'http://localhost:3000';
 const post = (body: string, sig: string) =>
   fetch(`${BASE}/api/webhooks/stripe`, { method: 'POST', headers: { 'stripe-signature': sig, 'content-type': 'application/json' }, body });
 
