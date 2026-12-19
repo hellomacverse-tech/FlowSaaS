@@ -63,8 +63,8 @@ describe("generated launch workflows (release gate)", () => {
     sha256: string;
   }[];
 
-  it("has all 12 workflow files", () => {
-    expect(files).toHaveLength(12);
+  it("has all 13 workflow files", () => {
+    expect(files).toHaveLength(13);
   });
 
   it.each(files)("%s passes validation and matches its manifest sha256", (file) => {

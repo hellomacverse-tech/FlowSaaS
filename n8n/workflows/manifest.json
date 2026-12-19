@@ -82,5 +82,12 @@
     "version": "1.0.0",
     "sha256": "d9e9544b23c13ba146e9f5120b082cd85c49228bbbe0089af6bec616e7f14398",
     "nodeCount": 12
+  },
+  {
+    "slug": "multi-platform-lead-gen-ai-enrichment-pipeline",
+    "file": "multi-platform-lead-gen-ai-enrichment-pipeline.json",
+    "version": "1.0.0",
+    "sha256": "aaf13c7ceedc0a702e74da2c179601ef058c3c81b538667e7389191045f9321a",
+    "nodeCount": 51
   }
 ]
