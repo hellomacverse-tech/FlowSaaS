@@ -25,7 +25,7 @@ export const quoteRequestSchema = z.object({
   budgetRange: z.enum(["under-1k", "1k-5k", "5k-15k", "15k-plus"]),
   timeline: z.enum(["asap", "2-4-weeks", "1-3-months", "exploring"]),
   projectDetails: z.string().trim().min(20, "Add a bit more detail (at least 20 characters).").max(2000),
-  consent: z.literal(true, { errorMap: () => ({ message: "Please confirm you agree to be contacted." }) }),
+  consent: z.literal(true, { message: "Please confirm you agree to be contacted." }),
   honeypot: z.string().max(0).optional().default(""),
   turnstileToken: z.string().min(1),
   utm: z.record(z.string()).optional(),
