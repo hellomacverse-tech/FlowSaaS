@@ -42,12 +42,16 @@ jobs:
       - name: Build and start Next.js for integration tests
         env:
           BASE_URL: http://127.0.0.1:3000
-          STRIPE_WEBHOOK_SECRET: whsec_test_secret_for_ci_check_123456
-          UPSTASH_REDIS_REST_URL: https://example.upstash.io
-          UPSTASH_REDIS_REST_TOKEN: dummy_upstash_token_for_ci
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
-          TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
-          RESEND_API_KEY: re_dummy_ci_key_123456
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          N8N_BASE_URL: ${{ secrets.N8N_BASE_URL }}
+          N8N_SANDBOX_WEBHOOK_PATH: ${{ secrets.N8N_SANDBOX_WEBHOOK_PATH }}
+          N8N_TOOLS_WEBHOOK_BASE: ${{ secrets.N8N_TOOLS_WEBHOOK_BASE }}
+          ENCRYPTION_KEY_BASE64: ${{ secrets.ENCRYPTION_KEY_BASE64 }}
           N8N_WEBHOOK_SIGNING_SECRET: ${{ secrets.N8N_WEBHOOK_SIGNING_SECRET }}
         run: |
           pnpm build
@@ -61,12 +65,12 @@ jobs:
       - name: Run integration tests
         env:
           BASE_URL: http://127.0.0.1:3000
-          STRIPE_WEBHOOK_SECRET: whsec_test_secret_for_ci_check_123456
-          UPSTASH_REDIS_REST_URL: https://example.upstash.io
-          UPSTASH_REDIS_REST_TOKEN: dummy_upstash_token_for_ci
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
-          TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
-          RESEND_API_KEY: re_dummy_ci_key_123456
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
         run: pnpm vitest run --config vitest.integration.config.ts
       - run: pnpm audit:pseo && pnpm audit:links
       - run: pnpm audit:pseo:db && pnpm audit:links:db
