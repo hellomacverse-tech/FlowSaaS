@@ -42,6 +42,10 @@ jobs:
       - name: Build and start Next.js for integration tests
         env:
           BASE_URL: http://127.0.0.1:3000
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_PRICE_VIP_MONTHLY: ${{ secrets.STRIPE_PRICE_VIP_MONTHLY }}
+          STRIPE_PRICE_VIP_ANNUAL: ${{ secrets.STRIPE_PRICE_VIP_ANNUAL }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
@@ -65,6 +69,10 @@ jobs:
       - name: Run integration tests
         env:
           BASE_URL: http://127.0.0.1:3000
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_PRICE_VIP_MONTHLY: ${{ secrets.STRIPE_PRICE_VIP_MONTHLY }}
+          STRIPE_PRICE_VIP_ANNUAL: ${{ secrets.STRIPE_PRICE_VIP_ANNUAL }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
