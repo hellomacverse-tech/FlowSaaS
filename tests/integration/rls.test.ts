@@ -78,3 +78,4 @@ describe('row level security', () => {
 
   expect(error?.message ?? '').toMatch(/pairs_indexable_gate/);
 });
+});
