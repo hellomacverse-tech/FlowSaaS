@@ -36,6 +36,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["undici"],
   typedRoutes: true,
   images: {
     formats: ["image/avif", "image/webp"],
