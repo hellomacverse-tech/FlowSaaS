@@ -89,5 +89,13 @@
     "version": "1.0.0",
     "sha256": "aaf13c7ceedc0a702e74da2c179601ef058c3c81b538667e7389191045f9321a",
     "nodeCount": 51
+  },
+  {
+    "slug": "flowsaas-missed-call-ai-booking",
+    "file": "flowsaas-missed-call-ai-booking.json",
+    "version": "1.0.0",
+    "sha256": "608745b2ae18098d277b065fabb52e666a413c60e53fa5c8b1ec63a9f890ad74",
+    "nodeCount": 46
   }
 ]
+
