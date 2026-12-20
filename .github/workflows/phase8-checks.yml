@@ -85,7 +85,7 @@ jobs:
           ENCRYPTION_KEY_BASE64: ${{ secrets.ENCRYPTION_KEY_BASE64 }}
           N8N_WEBHOOK_SIGNING_SECRET: ${{ secrets.N8N_WEBHOOK_SIGNING_SECRET }}
         run: pnpm vitest run --config vitest.integration.config.ts
-      - run: pnpm audit:pseo && pnpm audit:links
+      - run: pnpm audit:pseo
       - run: pnpm audit:pseo:db && pnpm audit:links:db
 
   security:
