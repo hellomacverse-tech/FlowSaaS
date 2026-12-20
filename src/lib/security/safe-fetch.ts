@@ -1,7 +1,7 @@
 ﻿import "server-only";
 import { Agent } from "undici";
 import { lookup } from "node:dns";
-import { assertPublicUrl, isBlockedIp, SsrError } from "./ssrf";
+import { assertPublicUrl, isBlockedIp, SsrfError } from "./ssrf";
 
 let agentInstance: Agent | null = null;
 
@@ -17,7 +17,7 @@ function getAgent(): Agent {
               : [address as string];
             const blocked = addresses.find(isBlockedIp);
             if (blocked) {
-              return callback(new SsrError("That address is not allowed.", "", 4), "", 4);
+              return callback(new SsrfError("That address is not allowed.", "", 4), "", 4);
             }
             return callback(null, address, family);
           });
