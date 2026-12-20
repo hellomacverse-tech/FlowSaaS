@@ -64,19 +64,17 @@ describe('row level security', () => {
   });
 
   test('pSEO indexable gate is enforced by the database', async () => {
-  const { data: pair, error: pickErr } = await admin
-    .from('integration_pairs')
-    .select('id, slug, indexable, quality_score, reviewed_at, published_at')
-    .limit(1)
-    .maybeSingle();
+  const { error } = await admin.from('integration_pairs').insert({
+    slug: 'ci-rls-gate-check',
+    indexable: true,
+    quality_score: 40,
+    reviewed_at: null,
+    published_at: null,
+  });
 
-  expect(pickErr).toBeNull();
-  expect(pair, 'Expected at least one integration_pairs row in DB').toBeTruthy();
-
-  const { error } = await admin
-    .from('integration_pairs')
-    .update({ indexable: true, quality_score: 40 })
-    .eq('id', pair!.id);
+  if (!error) {
+    await admin.from('integration_pairs').delete().eq('slug', 'ci-rls-gate-check');
+  }
 
   expect(error?.message ?? '').toMatch(/pairs_indexable_gate/);
 });
