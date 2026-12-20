@@ -32,6 +32,6 @@ export async function safeFetch(rawUrl: string, init: RequestInit = {}, timeoutM
     redirect: "manual",
     signal: AbortSignal.timeout(timeoutMs),
     // @ts-expect-error -- `dispatcher` is an undici extension to fetch, absent from the DOM RequestInit type
-    dispatcher: agent,
+    dispatcher: getAgent(),
   });
 }

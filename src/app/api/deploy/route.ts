@@ -12,6 +12,7 @@ import { env } from "@/lib/env";
 import { log } from "@/lib/log";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 /**
  * "Deploy to My n8n Instance" (Section 7.4): entitlement gate → fetch the
