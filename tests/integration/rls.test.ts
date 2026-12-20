@@ -64,17 +64,19 @@ describe('row level security', () => {
   });
 
   test('pSEO indexable gate is enforced by the database', async () => {
-  const { data: pair } = await admin
+  const { data: pair, error: pickErr } = await admin
     .from('integration_pairs')
-    .select('slug')
+    .select('id, slug, indexable, quality_score, reviewed_at, published_at')
     .limit(1)
     .maybeSingle();
 
-  const slug = pair?.slug ?? 'shopify-to-slack';
+  expect(pickErr).toBeNull();
+  expect(pair, 'Expected at least one integration_pairs row in DB').toBeTruthy();
+
   const { error } = await admin
     .from('integration_pairs')
     .update({ indexable: true, quality_score: 40 })
-    .eq('slug', slug);
+    .eq('id', pair!.id);
 
   expect(error?.message ?? '').toMatch(/pairs_indexable_gate/);
 });
