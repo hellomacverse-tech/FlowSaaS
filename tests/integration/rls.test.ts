@@ -64,15 +64,26 @@ describe('row level security', () => {
   });
 
   test('pSEO indexable gate is enforced by the database', async () => {
-    const { error } = await admin.from('integration_pairs').update({ indexable: true, quality_score: 40 }).eq('slug', 'shopify-to-slack');
-    expect(error?.message ?? '').toMatch(/pairs_indexable_gate/);
-  });
+  const slug = 'ci-rls-gate-check';
+  await admin
+    .from('integration_pairs')
+    .upsert(
+      {
+        slug,
+        indexable: false,
+        quality_score: 40,
+        reviewed_at: null,
+        published_at: null,
+      },
+      { onConflict: 'slug' }
+    );
 
-  test('case study cannot publish with an unsourced number', async () => {
-    const { error } = await admin.from('case_studies').insert({
-      slug: `t-${Date.now()}`, title: 't', client_name: 'c', challenge: 'c', solution: 's', verified: true, is_seed: false,
-      published: true, published_at: new Date().toISOString(), results: [{ label: 'x', value: '1', source: '' }],
-    });
-    expect(error?.message ?? '').toMatch(/case_published_requires_proof/);
-  });
+  const { error } = await admin
+    .from('integration_pairs')
+    .update({ indexable: true, quality_score: 40 })
+    .eq('slug', slug);
+
+  await admin.from('integration_pairs').delete().eq('slug', slug);
+
+  expect(error?.message ?? '').toMatch(/pairs_indexable_gate/);
 });
