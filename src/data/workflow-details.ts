@@ -13,6 +13,112 @@ type DetailContent = {
 };
 
 const content: Record<string, DetailContent> = {
+    "flowsaas-missed-call-ai-booking": {
+    subtitle:
+      "Turn missed phone calls into booked Google Calendar appointments automatically via AI WhatsApp/SMS.",
+    descriptionMd:
+      "**The problem:** Local clinics, salons, and service businesses lose high-intent revenue every time a phone call goes unanswered.\n\n**The solution:** This production-ready 46-node n8n system listens to Vonage missed-call webhooks, checks business hours and DND/opt-outs, sends instant SMS/WhatsApp recovery messages (with a 15-minute follow-up), runs an AI receptionist (`gpt-4o-mini` with structured JSON output) to check real-time Google Calendar availability, books confirmed appointments, calculates retained revenue, serves `.ics` calendar invites, and alerts the owner via Slack, Email, or SMS.",
+    n8nMinVersion: "1.60.0",
+    nodes: [
+      {
+        name: "Manual: Bootstrap Schema",
+        type: "Manual Trigger",
+        purpose: "Creates the required FlowSaaS PostgreSQL tables on your first run.",
+        credentialsNeeded: "Postgres / Supabase credentials",
+        notes: "Run once during initial setup to initialize tenants, calls, messages, opt-outs, and metrics.",
+        group: "trigger",
+      },
+      {
+        name: "Vonage Call Event Webhook",
+        type: "Webhook",
+        purpose: "Receives missed-call events and normalizes caller and business numbers.",
+        credentialsNeeded: null,
+        notes: "Point your Vonage Voice event_url to /webhook/flowsaas/vonage/call-event.",
+        group: "trigger",
+      },
+      {
+        name: "Business Hours & Tone Engine",
+        type: "Code",
+        purpose: "Checks tenant timezone, business hours, DND opt-outs, and 10-minute duplicate suppression.",
+        credentialsNeeded: null,
+        notes: "Automatically adapts reply tone for open vs. after-hours calls.",
+        group: "logic",
+      },
+      {
+        name: "AI Receptionist Agent",
+        type: "AI Agent",
+        purpose: "Converses via SMS/WhatsApp and returns structured JSON booking intent using gpt-4o-mini.",
+        credentialsNeeded: "OpenAI API key",
+        notes: "Handles booking, slot inquiries, opt-out keywords, and human handoffs.",
+        group: "ai",
+      },
+      {
+        name: "Get Calendar Events & Create Booking",
+        type: "Google Calendar",
+        purpose: "Checks real-time availability, suggests 2 closest alternatives if busy, and books confirmed slots.",
+        credentialsNeeded: "Google Calendar OAuth2",
+        notes: "Also generates Google Calendar links and dynamic .ics downloads.",
+        group: "data",
+      },
+      {
+        name: "Save Appointment & Owner Alerts",
+        type: "Postgres",
+        purpose: "Records confirmed appointments, updates daily retained revenue metrics, and alerts the owner.",
+        credentialsNeeded: "Postgres / Supabase, Slack, SMTP, Vonage",
+        notes: "Sends optional alerts via Slack webhook, Email (SMTP), or owner SMS.",
+        group: "output",
+      },
+    ],
+    howToSteps: [
+      {
+        step: 1,
+        name: "Bootstrap the database schema",
+        text: "Import the workflow JSON into n8n, connect your Postgres/Supabase credentials, and run 'Manual: Bootstrap Schema' once.",
+      },
+      {
+        step: 2,
+        name: "Add your tenant row",
+        text: "Insert a business row into flowsaas_tenants with business_hours, timezone, calendar_id, and your Vonage SMS/WhatsApp numbers.",
+      },
+      {
+        step: 3,
+        name: "Connect API credentials",
+        text: "Attach Postgres, Vonage HTTP Basic Auth, OpenAI, Google Calendar OAuth2, and optional SMTP credentials in n8n.",
+      },
+      {
+        step: 4,
+        name: "Configure Vonage webhooks and test",
+        text: "Point Vonage Voice, Messages Inbound, and Status webhooks to the production URLs, activate the workflow, and place a test missed call.",
+      },
+    ],
+    faqs: [
+      {
+        id: "f1",
+        question: "Does it support both SMS and WhatsApp?",
+        answerMd:
+          "Yes. The workflow automatically switches between SMS and WhatsApp based on tenant settings and supports approved WhatsApp templates.",
+        answerPlain:
+          "Yes. The workflow automatically switches between SMS and WhatsApp based on tenant settings and supports approved WhatsApp templates.",
+      },
+      {
+        id: "f2",
+        question: "What happens if a requested appointment slot is busy?",
+        answerMd:
+          "The workflow checks Google Calendar conflicts and uses AI to propose the two closest open slots so the lead can confirm with a quick reply.",
+        answerPlain:
+          "The workflow checks Google Calendar conflicts and uses AI to propose the two closest open slots so the lead can confirm with a quick reply.",
+      },
+      {
+        id: "f3",
+        question: "How does it handle opt-outs and errors?",
+        answerMd:
+          "It automatically processes STOP/START keywords against the flowsaas_optouts table and includes a global Error Trigger watchdog that alerts the admin webhook.",
+        answerPlain:
+          "It automatically processes STOP/START keywords against the flowsaas_optouts table and includes a global Error Trigger watchdog that alerts the admin webhook.",
+      },
+    ],
+  },
+
   "multi-platform-lead-gen-ai-enrichment-pipeline": {
     subtitle:
       "Turn Google Maps, Facebook, LinkedIn, and X into a verified, Claude-scored lead pipeline — deduplicated and upserted cleanly into Postgres or Supabase.",
@@ -118,6 +224,7 @@ const content: Record<string, DetailContent> = {
       },
     ],
   },
+
   
   "facebook-messenger-crm-google-sheets": {
     subtitle:

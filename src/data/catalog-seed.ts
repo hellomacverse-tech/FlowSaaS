@@ -9,6 +9,29 @@ import type { WorkflowSummary } from "@/types/domain";
  * drop-in replacement with an identical shape.
  */
 export const catalogSeed: WorkflowSummary[] = [
+    {
+    id: "wf-14",
+    slug: "flowsaas-missed-call-ai-booking",
+    title: "FlowSaaS - Missed-Call to AI WhatsApp/SMS Booking System",
+    summary:
+      "Turn missed phone calls into booked Google Calendar appointments automatically via AI WhatsApp/SMS follow-ups, with revenue tracking, iCal downloads, and owner alerts.",
+    categories: ["lead-generation", "ai-llm"],
+    integrations: ["webhook", "openai", "slack", "gmail"],
+    tags: ["Missed call", "AI booking", "WhatsApp/SMS", "Google Calendar"],
+    price: { amountCents: 9900, currency: "usd" },
+    vipIncluded: true,
+    roiHoursPerWeek: 18,
+    rating: null,
+    difficulty: "advanced",
+    setupMinutes: 45,
+    nodeCount: 46,
+    sandboxSupported: false,
+    status: "live",
+    publishedAt: "2026-12-20",
+    updatedAt: "2026-12-20",
+    currentVersion: "1.0.0",
+    popularityScore: 95,
+  },
   {
     id: "wf-13",
     slug: "multi-platform-lead-gen-ai-enrichment-pipeline",
