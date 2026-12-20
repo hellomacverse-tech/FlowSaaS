@@ -64,26 +64,17 @@ describe('row level security', () => {
   });
 
   test('pSEO indexable gate is enforced by the database', async () => {
-  const slug = 'ci-rls-gate-check';
-  await admin
+  const { data: pair } = await admin
     .from('integration_pairs')
-    .upsert(
-      {
-        slug,
-        indexable: false,
-        quality_score: 40,
-        reviewed_at: null,
-        published_at: null,
-      },
-      { onConflict: 'slug' }
-    );
+    .select('slug')
+    .limit(1)
+    .maybeSingle();
 
+  const slug = pair?.slug ?? 'shopify-to-slack';
   const { error } = await admin
     .from('integration_pairs')
     .update({ indexable: true, quality_score: 40 })
     .eq('slug', slug);
-
-  await admin.from('integration_pairs').delete().eq('slug', slug);
 
   expect(error?.message ?? '').toMatch(/pairs_indexable_gate/);
 });
