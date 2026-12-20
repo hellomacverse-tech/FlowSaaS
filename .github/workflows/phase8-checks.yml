@@ -71,6 +71,11 @@ jobs:
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          N8N_BASE_URL: ${{ secrets.N8N_BASE_URL }}
+          N8N_SANDBOX_WEBHOOK_PATH: ${{ secrets.N8N_SANDBOX_WEBHOOK_PATH }}
+          N8N_TOOLS_WEBHOOK_BASE: ${{ secrets.N8N_TOOLS_WEBHOOK_BASE }}
+          ENCRYPTION_KEY_BASE64: ${{ secrets.ENCRYPTION_KEY_BASE64 }}
+          N8N_WEBHOOK_SIGNING_SECRET: ${{ secrets.N8N_WEBHOOK_SIGNING_SECRET }}
         run: pnpm vitest run --config vitest.integration.config.ts
       - run: pnpm audit:pseo && pnpm audit:links
       - run: pnpm audit:pseo:db && pnpm audit:links:db
