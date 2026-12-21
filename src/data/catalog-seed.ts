@@ -10,6 +10,29 @@ import type { WorkflowSummary } from "@/types/domain";
  */
 export const catalogSeed: WorkflowSummary[] = [
     {
+    id: "wf-15",
+    slug: "institutional-equity-research-agent",
+    title: "Wall Street Equity Research & Valuation Agent",
+    summary:
+      "Automate institutional equity research, fundamentals, valuation checks, and structured research memos with AI — ready to deploy in ~35 minutes.",
+    categories: ["ai-llm"],
+    integrations: ["webhook", "openai"],
+    tags: ["Equity research", "Valuation", "Financial AI", "Memo automation"],
+    price: { amountCents: 8900, currency: "usd" },
+    vipIncluded: true,
+    roiHoursPerWeek: 15,
+    rating: null,
+    difficulty: "advanced",
+    setupMinutes: 35,
+    nodeCount: 23,
+    sandboxSupported: false,
+    status: "live",
+    publishedAt: "2026-12-22",
+    updatedAt: "2026-12-22",
+    currentVersion: "1.0.0",
+    popularityScore: 88,
+  },
+    {
     id: "wf-14",
     slug: "flowsaas-missed-call-ai-booking",
     title: "FlowSaaS - Missed-Call to AI WhatsApp/SMS Booking System",

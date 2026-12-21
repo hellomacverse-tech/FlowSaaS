@@ -13,6 +13,96 @@ type DetailContent = {
 };
 
 const content: Record<string, DetailContent> = {
+    "institutional-equity-research-agent": {
+    subtitle:
+      "Turn raw market data and filing inputs into structured equity valuation notes and investment memos.",
+    descriptionMd:
+      "**The problem:** Compiling earnings notes, financial ratios, and valuation summaries across tickers takes hours of repetitive spreadsheet and document work.\n\n**The solution:** This 23-node n8n workflow ingests ticker/research requests, structures financial and qualitative signals with AI, formats valuation checks and risk flags, and outputs clean research summaries for your team.",
+    n8nMinVersion: "1.60.0",
+    nodes: [
+      {
+        name: "Research Request Trigger",
+        type: "Webhook",
+        purpose: "Receives ticker symbols, timeframe parameters, and research scope.",
+        credentialsNeeded: null,
+        notes: "Supports scheduled or on-demand equity research runs.",
+        group: "trigger",
+      },
+      {
+        name: "Market & Filing Collectors",
+        type: "HTTP Request",
+        purpose: "Fetches price, fundamentals, and narrative context from configured endpoints.",
+        credentialsNeeded: "Market data API key (optional)",
+        notes: "Replace placeholder endpoints with your live data provider URLs.",
+        group: "data",
+      },
+      {
+        name: "Normalization & Ratio Checks",
+        type: "Code",
+        purpose: "Cleans metrics, validates missing fields, and prepares structured inputs.",
+        credentialsNeeded: null,
+        notes: "Keeps calculations deterministic before AI synthesis.",
+        group: "logic",
+      },
+      {
+        name: "Equity Valuation & Thesis Agent",
+        type: "OpenAI",
+        purpose: "Synthesizes bull/bear cases, key risks, and valuation commentary.",
+        credentialsNeeded: "OpenAI API key",
+        notes: "Uses structured prompting to separate facts from assumptions.",
+        group: "ai",
+      },
+      {
+        name: "Memo Delivery & Archiving",
+        type: "Webhook",
+        purpose: "Publishes the finished research note to your destination or storage.",
+        credentialsNeeded: null,
+        notes: "Always verify output assumptions before live portfolio decisions.",
+        group: "output",
+      },
+    ],
+    howToSteps: [
+      {
+        step: 1,
+        name: "Import the 23-node JSON into n8n",
+        text: "Open n8n, select Import from File, and import institutional-equity-research-agent.json.",
+      },
+      {
+        step: 2,
+        name: "Connect API and data credentials",
+        text: "Attach your OpenAI credentials and any market-data API keys or headers required by your sources.",
+      },
+      {
+        step: 3,
+        name: "Run a single-ticker verification",
+        text: "Trigger a test payload for one ticker and verify ratios, citations, and formatting.",
+      },
+      {
+        step: 4,
+        name: "Enable scheduled or webhook runs",
+        text: "Activate the workflow and connect your output channel for recurring research briefs.",
+      },
+    ],
+    faqs: [
+      {
+        id: "f1",
+        question: "What is the difference between Self-Setup ($89) and Done-For-You ($299)?",
+        answerMd:
+          "Self-Setup ($89) includes the 23-node JSON and setup guide for your team. Done-For-You ($299) covers wiring your endpoints, credentials, and a verified test run.",
+        answerPlain:
+          "Self-Setup ($89) includes the 23-node JSON and setup guide for your team. Done-For-You ($299) covers wiring your endpoints, credentials, and a verified test run.",
+      },
+      {
+        id: "f2",
+        question: "Is this financial advice?",
+        answerMd:
+          "No. It is an automation and research-formatting workflow; always review underlying filings and verify numbers independently.",
+        answerPlain:
+          "No. It is an automation and research-formatting workflow; always review underlying filings and verify numbers independently.",
+      },
+    ],
+  },
+
     "flowsaas-missed-call-ai-booking": {
     subtitle:
       "Turn missed phone calls into booked Google Calendar appointments automatically via AI WhatsApp/SMS.",

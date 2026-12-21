@@ -96,6 +96,13 @@
     "version": "1.0.0",
     "sha256": "608745b2ae18098d277b065fabb52e666a413c60e53fa5c8b1ec63a9f890ad74",
     "nodeCount": 46
+  },
+  {
+    "slug": "institutional-equity-research-agent",
+    "file": "institutional-equity-research-agent.json",
+    "version": "1.0.0",
+    "sha256": "06939e33179d167aa427f5d2cae5e42f501f18f7da6c7e5ad37235b5d6e6ac65",
+    "nodeCount": 23
   }
 ]
 

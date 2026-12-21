@@ -1,0 +1,816 @@
+{
+  "name": "AI Micro-Influencer Outreach System (Zero-Cost Anti-Ban)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "a6424ed8-8a84-4714-be93-e464877c47eb",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        88
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "googleApiKey",
+              "type": "string",
+              "value": "YOUR_GOOGLE_CUSTOM_SEARCH_API_KEY"
+            },
+            {
+              "id": "a2",
+              "name": "googleCx",
+              "type": "string",
+              "value": "YOUR_GOOGLE_CX_ID"
+            },
+            {
+              "id": "a3",
+              "name": "geminiApiKey",
+              "type": "string",
+              "value": "YOUR_GEMINI_API_KEY"
+            },
+            {
+              "id": "a4",
+              "name": "keyword",
+              "type": "string",
+              "value": "fitness"
+            },
+            {
+              "id": "a5",
+              "name": "platform",
+              "type": "string",
+              "value": "instagram.com"
+            },
+            {
+              "id": "a6",
+              "name": "location",
+              "type": "string",
+              "value": "Dubai"
+            },
+            {
+              "id": "a7",
+              "name": "searchQuery",
+              "type": "string",
+              "value": "site:instagram.com \"fitness\" \"gmail.com\" \"Dubai\""
+            },
+            {
+              "id": "a8",
+              "name": "telegramChatId",
+              "type": "string",
+              "value": "YOUR_TELEGRAM_CHAT_ID"
+            },
+            {
+              "id": "a9",
+              "name": "sheetId",
+              "type": "string",
+              "value": "YOUR_GOOGLE_SHEET_ID"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3e86bbb9-25de-4950-8092-cb8d2676b334",
+      "name": "Set Search Parameters",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -16,
+        88
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/customsearch/v1",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $('Set Search Parameters').item.json.googleApiKey }}"
+            },
+            {
+              "name": "cx",
+              "value": "={{ $('Set Search Parameters').item.json.googleCx }}"
+            },
+            {
+              "name": "q",
+              "value": "={{ $('Set Search Parameters').item.json.searchQuery }}"
+            },
+            {
+              "name": "num",
+              "value": "10"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c870e0b5-06fa-461b-bed3-c6d4177afe5e",
+      "name": "Google Custom Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        88
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      },
+      "id": "db1ff849-d14f-4f4d-ad47-99817738795b",
+      "name": "Split Search Results",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        432,
+        88
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\nconst config = $('Set Search Parameters').item.json;\nconst emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/;\n\nfor (const item of $input.all()) {\n  const data = item.json;\n  const snippet = data.snippet || '';\n  const title = data.title || '';\n  const link = data.link || '';\n\n  const match = snippet.match(emailRegex) || title.match(emailRegex);\n  const foundEmail = match ? match[0].toLowerCase() : null;\n  const strictValid = foundEmail ? /^[^@\\s]+@[^@\\s]+\\.[a-zA-Z]{2,}$/.test(foundEmail) : false;\n\n  results.push({\n    json: {\n      name: title.split(/[-|(]/)[0].trim() || 'Unknown',\n      socialLink: link,\n      snippetEmail: foundEmail,\n      snippetText: snippet,\n      keyword: config.keyword,\n      isValidEmail: strictValid,\n      dateFound: new Date().toISOString()\n    }\n  });\n}\nreturn results;"
+      },
+      "id": "cbfc3b54-716d-4175-a613-2eeef789c84d",
+      "name": "Extract Email & Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        88
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.isValidEmail }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e74e3ae9-fa7c-469e-a203-461e88b9485b",
+      "name": "IF - Valid Email Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        88
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "cfb52b89-724d-4e09-92f6-dac0bc0ea160",
+      "name": "Discard - No Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        184
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Set Search Parameters').item.json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "options": {}
+      },
+      "id": "d8934689-9f58-48ce-95d5-5605d1879759",
+      "name": "Get Existing Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1104,
+        -8
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const existing = $('Get Existing Leads').all().map(i => String(i.json['Snippet Email'] || i.json.snippetEmail || '').toLowerCase());\nconst output = [];\nfor (const item of $input.all()) {\n  const email = String(item.json.snippetEmail || '').toLowerCase();\n  const isDuplicate = existing.includes(email);\n  output.push({ json: { ...item.json, isDuplicate } });\n}\nreturn output;"
+      },
+      "id": "8fda222f-1008-46bf-a38f-5cecb3c6c676",
+      "name": "Filter Duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        -8
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.isDuplicate }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2fdfa907-6bde-4435-ba12-8faa71444c56",
+      "name": "IF - Not Duplicate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1552,
+        -8
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9dd36139-027e-4bb6-baa3-4890ee4b966e",
+      "name": "Discard - Duplicate",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1776,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Set Search Parameters').item.json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.name }}",
+            "Social Link": "={{ $json.socialLink }}",
+            "Snippet Email": "={{ $json.snippetEmail }}",
+            "Keyword": "={{ $json.keyword }}",
+            "Status": "New",
+            "Date Found": "={{ $json.dateFound }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "61fb363f-e325-4991-874c-3fa1e3ff93b7",
+      "name": "Save Raw Lead Data",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1776,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $('Set Search Parameters').item.json.geminiApiKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: `You are a strict lead-qualification and email-personalization engine for an influencer outreach system.\\n\\nAnalyze this lead:\\nName: ${$json.name}\\nProfile Link: ${$json.socialLink}\\nBio Snippet: ${$json.snippetText}\\nEmail Found: ${$json.snippetEmail}\\nSearch Keyword: ${$json.keyword}\\n\\nTasks:\\n1. Verify if the email format and profile context look legitimate, not spam, fake, or a generic support address.\\n2. Assign a Trust Score from 1 to 10 based on profile quality, bio relevance, and email legitimacy.\\n3. Write a short, hyper-personalized, non-spammy cold outreach email under 120 words that references something specific from the bio snippet.\\n\\nRespond with ONLY a raw JSON object, no markdown, no code fences, no extra text, containing exactly these keys: trustScore as a number from 1 to 10, emailVerified as a boolean, emailSubject as a string, emailBody as a string.` }] }], generationConfig: { temperature: 0.7, responseMimeType: 'application/json' } }) }}",
+        "options": {}
+      },
+      "id": "cc6446f7-8db4-49d4-95c0-20130c9db22b",
+      "name": "Gemini AI - Score & Generate Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2224,
+        -104
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Save Raw Lead Data').item.json;\nlet parsed;\ntry {\n  const raw = $json.candidates[0].content.parts[0].text;\n  parsed = JSON.parse(raw);\n} catch (e) {\n  parsed = { trustScore: 0, emailVerified: false, emailSubject: '', emailBody: '' };\n}\nreturn [{\n  json: {\n    ...lead,\n    trustScore: Number(parsed.trustScore) || 0,\n    emailVerified: !!parsed.emailVerified,\n    emailSubject: parsed.emailSubject || '',\n    emailBody: parsed.emailBody || ''\n  }\n}];"
+      },
+      "id": "1fd7b2bd-cafb-47f1-88af-715b5fe3660d",
+      "name": "Parse Gemini Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        -8
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c3",
+              "leftValue": "={{ $json.trustScore }}",
+              "rightValue": 7,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "c4",
+              "leftValue": "={{ $json.emailVerified }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "57e11c8b-a837-44e8-ba61-61f97ee34745",
+      "name": "IF - Trust Score >= 7",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2672,
+        -8
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Set Search Parameters').item.json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Snippet Email"
+          ],
+          "value": {
+            "Snippet Email": "={{ $json.snippetEmail }}",
+            "Status": "Rejected - Low Score",
+            "Trust Score": "={{ $json.trustScore }}"
+          },
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "f92741ff-c386-4ccc-bf64-e316d6f9c950",
+      "name": "Update Status - Rejected",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2896,
+        88
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * (450 - 180 + 1)) + 180 }}"
+      },
+      "id": "2d90ebd5-fa71-45b4-b289-cf5a76928e9a",
+      "name": "Anti-Spam Random Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2896,
+        -104
+      ],
+      "webhookId": "673c3c77-3353-4452-93cb-3a8766d11169"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.snippetEmail }}",
+        "subject": "={{ $json.emailSubject }}",
+        "emailType": "text",
+        "message": "={{ $json.emailBody }}",
+        "options": {}
+      },
+      "id": "eb134bc3-0a25-4757-97fd-337c6f994502",
+      "name": "Send Personalized Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3120,
+        -104
+      ],
+      "webhookId": "c68a5741-343a-46f8-88d3-a90bdcf178d0"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Set Search Parameters').item.json.sheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Snippet Email"
+          ],
+          "value": {
+            "Snippet Email": "={{ $json.snippetEmail }}",
+            "Status": "Sent",
+            "Sent Timestamp": "={{ $now.toISO() }}",
+            "Trust Score": "={{ $json.trustScore }}",
+            "Email Subject": "={{ $json.emailSubject }}",
+            "Email Body": "={{ $json.emailBody }}"
+          },
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c2f7d56c-bf98-4ef3-9429-6d2b48eb1096",
+      "name": "Update CRM - Mark Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3344,
+        -104
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Set Search Parameters').item.json.telegramChatId }}",
+        "text": "=🚀 New Influencer Reached Out!\n\nName: {{ $json.name }}\nTrust Score: {{ $json.trustScore }}/10\nEmail: {{ $json.snippetEmail }}\nProfile: {{ $json.socialLink }}",
+        "additionalFields": {}
+      },
+      "id": "2dd8a16d-edaf-4781-9cb0-ab6f3e000db3",
+      "name": "Telegram Alert - New Outreach",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3568,
+        -176
+      ],
+      "webhookId": "35d6e7d5-04d2-4f98-a29a-a3b2fd418492"
+    },
+    {
+      "parameters": {},
+      "id": "ffd553b9-b176-4e24-8340-6ad689c6e0a7",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        408
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Set Search Parameters').item.json.telegramChatId }}",
+        "text": "=⚠️ Workflow Error Alert\n\nWorkflow: {{ $json.workflow.name }}\nError: {{ $json.execution.error.message }}",
+        "additionalFields": {}
+      },
+      "id": "a831406e-6f23-4c6b-9e00-e75ff04dd547",
+      "name": "Telegram - Error Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -16,
+        408
+      ],
+      "webhookId": "04c2181e-a19f-4dac-aafa-bb990373e4b4"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2000,
+        -176
+      ],
+      "id": "29519c9b-2a51-4b3b-b8e5-75c4cfe7266a",
+      "name": "Loop Over Items"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Search Parameters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Search Parameters": {
+      "main": [
+        [
+          {
+            "node": "Google Custom Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Custom Search": {
+      "main": [
+        [
+          {
+            "node": "Split Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Search Results": {
+      "main": [
+        [
+          {
+            "node": "Extract Email & Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Email & Validate": {
+      "main": [
+        [
+          {
+            "node": "IF - Valid Email Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Valid Email Found": {
+      "main": [
+        [
+          {
+            "node": "Get Existing Leads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discard - No Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Existing Leads": {
+      "main": [
+        [
+          {
+            "node": "Filter Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Duplicates": {
+      "main": [
+        [
+          {
+            "node": "IF - Not Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Not Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Save Raw Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discard - Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Raw Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini AI - Score & Generate Email": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini Output": {
+      "main": [
+        [
+          {
+            "node": "IF - Trust Score >= 7",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Trust Score >= 7": {
+      "main": [
+        [
+          {
+            "node": "Anti-Spam Random Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Status - Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anti-Spam Random Wait": {
+      "main": [
+        [
+          {
+            "node": "Send Personalized Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Personalized Email": {
+      "main": [
+        [
+          {
+            "node": "Update CRM - Mark Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update CRM - Mark Sent": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert - New Outreach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert - New Outreach",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini AI - Score & Generate Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "5221a1f6-3d91-431d-9328-62b7874d2cd1",
+  "meta": {
+    "instanceId": "65d95ba971ca32a617545cf1fef17b750fbe229d37f65c43d5152cc0d84ec2ff"
+  },
+  "id": "qta3v0Fr4nfBowaN",
+  "tags": []
+}
