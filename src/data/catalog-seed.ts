@@ -10,6 +10,29 @@ import type { WorkflowSummary } from "@/types/domain";
  */
 export const catalogSeed: WorkflowSummary[] = [
     {
+    id: "wf-16",
+    slug: "ai-customer-sentiment-churn-engine",
+    title: "AI Customer Sentiment & Churn Engine",
+    summary:
+      "Score incoming support tickets, reviews, and chats for sentiment and churn risk, then trigger alerts and retention playbooks automatically.",
+    categories: ["ai-llm", "lead-generation"],
+    integrations: ["webhook", "openai"],
+    tags: ["Sentiment analysis", "Churn prevention", "Customer AI"],
+    price: { amountCents: 8900, currency: "usd" },
+    vipIncluded: true,
+    roiHoursPerWeek: 12,
+    rating: null,
+    difficulty: "intermediate",
+    setupMinutes: 25,
+    nodeCount: 22,
+    sandboxSupported: false,
+    status: "live",
+    publishedAt: "2026-12-22",
+    updatedAt: "2026-12-22",
+    currentVersion: "1.0.0",
+    popularityScore: 86,
+  },
+  {
     id: "wf-15",
     slug: "institutional-equity-research-agent",
     title: "Wall Street Equity Research & Valuation Agent",
@@ -32,7 +55,7 @@ export const catalogSeed: WorkflowSummary[] = [
     currentVersion: "1.0.0",
     popularityScore: 88,
   },
-    {
+  {
     id: "wf-14",
     slug: "flowsaas-missed-call-ai-booking",
     title: "FlowSaaS - Missed-Call to AI WhatsApp/SMS Booking System",

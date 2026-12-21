@@ -13,6 +13,97 @@ type DetailContent = {
 };
 
 const content: Record<string, DetailContent> = {
+  "ai-customer-sentiment-churn-engine": {
+    subtitle:
+      "Score support tickets, reviews, and live chats for sentiment and churn risk, then trigger retention workflows automatically.",
+    descriptionMd:
+      "**The problem:** Spotting unhappy accounts and early churn signals across tickets, reviews, and chat logs manually is slow and inconsistent.\n\n**The solution:** This 22-node n8n workflow ingests incoming customer feedback, structures sentiment and churn-risk scores with AI, flags high-risk accounts, and routes retention actions for your team.",
+    n8nMinVersion: "1.60.0",
+    nodes: [
+      {
+        name: "Feedback & Ticket Trigger",
+        type: "Webhook",
+        purpose: "Receives incoming support tickets, reviews, chat transcripts, and account metadata.",
+        credentialsNeeded: null,
+        notes: "Supports real-time webhook events or batch polling runs.",
+        group: "trigger",
+      },
+      {
+        name: "Account & History Lookup",
+        type: "HTTP Request",
+        purpose: "Fetches recent account context, plan tier, and prior interaction history.",
+        credentialsNeeded: "CRM or support API key (optional)",
+        notes: "Replace placeholder endpoints with your live CRM or helpdesk URLs.",
+        group: "data",
+      },
+      {
+        name: "Payload Normalization & Guardrails",
+        type: "Code",
+        purpose: "Sanitizes text, redacts noise, and validates required fields before AI scoring.",
+        credentialsNeeded: null,
+        notes: "Keeps input payloads deterministic and prevents malformed runs.",
+        group: "logic",
+      },
+      {
+        name: "Sentiment & Churn Risk Agent",
+        type: "OpenAI",
+        purpose: "Scores sentiment polarity, churn probability, root causes, and recommended next steps.",
+        credentialsNeeded: "OpenAI API key",
+        notes: "Uses structured prompting to separate observed signals from assumptions.",
+        group: "ai",
+      },
+      {
+        name: "Retention Alert & Dispatch",
+        type: "Webhook",
+        purpose: "Routes high-risk alerts and retention playbooks to your destination or storage.",
+        credentialsNeeded: null,
+        notes: "Review flagged accounts before sending outbound retention offers.",
+        group: "output",
+      },
+    ],
+    howToSteps: [
+      {
+        step: 1,
+        name: "Import the 22-node JSON into n8n",
+        text: "Open n8n, select Import from File, and import ai-customer-sentiment-churn-engine.json.",
+      },
+      {
+        step: 2,
+        name: "Connect API and account credentials",
+        text: "Attach your OpenAI credentials and any CRM or helpdesk API keys required by your sources.",
+      },
+      {
+        step: 3,
+        name: "Run a single-account verification",
+        text: "Trigger a test payload with sample feedback and verify sentiment scores, risk flags, and formatting.",
+      },
+      {
+        step: 4,
+        name: "Enable webhook or scheduled runs",
+        text: "Activate the workflow and connect your alert or retention channel for ongoing monitoring.",
+      },
+    ],
+    faqs: [
+      {
+        id: "f1",
+        question: "What is the difference between Self-Setup ($89) and Done-For-You ($299)?",
+        answerMd:
+          "Self-Setup ($89) includes the 22-node JSON and setup guide for your team. Done-For-You ($299) covers wiring your endpoints, credentials, churn thresholds, and a verified test run.",
+        answerPlain:
+          "Self-Setup ($89) includes the 22-node JSON and setup guide for your team. Done-For-You ($299) covers wiring your endpoints, credentials, churn thresholds, and a verified test run.",
+      },
+      {
+        id: "f2",
+        question: "Does this replace human account managers?",
+        answerMd:
+          "No. It prioritizes at-risk accounts and drafts playbooks; always verify context before final customer outreach.",
+        answerPlain:
+          "No. It prioritizes at-risk accounts and drafts playbooks; always verify context before final customer outreach.",
+      },
+    ],
+  },
+
+
     "institutional-equity-research-agent": {
     subtitle:
       "Turn raw market data and filing inputs into structured equity valuation notes and investment memos.",

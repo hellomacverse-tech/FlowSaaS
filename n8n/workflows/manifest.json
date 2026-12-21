@@ -103,6 +103,13 @@
     "version": "1.0.0",
     "sha256": "06939e33179d167aa427f5d2cae5e42f501f18f7da6c7e5ad37235b5d6e6ac65",
     "nodeCount": 23
+    },
+  {
+    "slug": "ai-customer-sentiment-churn-engine",
+    "file": "ai-customer-sentiment-churn-engine.json",
+    "version": "1.0.0",
+    "sha256": "15a22a9a694d52617b19b3ac74b57882ad6c02f49e0248a1ae5302084c81422c",
+    "nodeCount": 22
   }
 ]
 
