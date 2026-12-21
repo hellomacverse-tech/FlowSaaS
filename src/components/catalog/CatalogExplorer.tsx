@@ -40,7 +40,7 @@ const SORT_OPTIONS = [
   { value: "price-desc", label: "Price: High to Low" },
 ] as const;
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 50;
 
 const allIntegrations = Array.from(new Set(catalogSeed.flatMap((w) => w.integrations))).sort();
 const PINNED_INTEGRATIONS: IntegrationSlug[] = [
