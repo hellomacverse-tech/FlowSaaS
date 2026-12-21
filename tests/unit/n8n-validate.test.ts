@@ -57,14 +57,18 @@ describe("sanitizeWorkflow", () => {
 
 describe("generated launch workflows (release gate)", () => {
   const dir = join(process.cwd(), "n8n", "workflows");
-  const files = readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "manifest.json");
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith(".json") && f !== "manifest.json")
+    .sort();
   const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf-8")) as {
     file: string;
     sha256: string;
   }[];
 
-  it("has all 13 workflow files", () => {
-    expect(files).toHaveLength(13);
+  it("matches workflow files with manifest.json dynamically", () => {
+    expect(files.length).toBeGreaterThanOrEqual(13);
+    expect(files).toHaveLength(manifest.length);
+    expect(files).toEqual(manifest.map((m) => m.file).sort());
   });
 
   it.each(files)("%s passes validation and matches its manifest sha256", (file) => {
