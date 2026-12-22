@@ -10,6 +10,29 @@ import type { WorkflowSummary } from "@/types/domain";
  */
 export const catalogSeed: WorkflowSummary[] = [
     {
+    id: "wf-19",
+    slug: "woocommerce-autopilot-orders-crm-sync",
+    title: "WooCommerce Autopilot Orders & CRM Sync",
+    summary:
+      "Sync WooCommerce orders, customer profiles, and fulfillment statuses into your CRM with automated alerts and clean reporting.",
+    categories: ["e-commerce", "lead-generation"],
+    integrations: ["webhook", "shopify", "google-sheets"],
+    tags: ["WooCommerce", "CRM sync", "Order automation", "E-commerce"],
+    price: { amountCents: 7900, currency: "usd" },
+    vipIncluded: true,
+    roiHoursPerWeek: 15,
+    rating: null,
+    difficulty: "advanced",
+    setupMinutes: 30,
+    nodeCount: 52,
+    sandboxSupported: false,
+    status: "live",
+    publishedAt: "2026-12-22",
+    updatedAt: "2026-12-22",
+    currentVersion: "1.0.0",
+    popularityScore: 88,
+  },
+  {
     id: "wf-18",
     slug: "viral-social-post-factory-ai",
     title: "Viral Social Post Factory AI",

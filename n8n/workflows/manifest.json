@@ -124,6 +124,13 @@
     "version": "1.0.0",
     "sha256": "d144a09ee6c0a2dbb4709dcfcdca868e3c2c22f105c2171449dc73f9c887a14d",
     "nodeCount": 25
+    },
+  {
+    "slug": "woocommerce-autopilot-orders-crm-sync",
+    "file": "woocommerce-autopilot-orders-crm-sync.json",
+    "version": "1.0.0",
+    "sha256": "34353dbc0eb5fe33af6a1733c222dfd959dac16f62aa7cb26ae8d35b13a50ed3",
+    "nodeCount": 52
   }
 ]
 

@@ -13,6 +13,95 @@ type DetailContent = {
 };
 
 const content: Record<string, DetailContent> = {
+    "woocommerce-autopilot-orders-crm-sync": {
+    subtitle: "Sync WooCommerce orders, customer profiles, and fulfillment statuses with your CRM and reporting sheet.",
+    descriptionMd:
+      " **The problem:** Keeping WooCommerce orders, customer records, and fulfillment updates aligned across your CRM and spreadsheets manually creates delays and mismatches.\n\n **The solution:** This 52-node n8n workflow captures order and status events, normalizes customer and line-item payloads, and syncs clean updates to your CRM, sheet, and alert channels.",
+    n8nMinVersion: "1.60.0",
+    nodes: [
+      {
+        name: "Order & Status Webhook",
+        type: "Webhook",
+        purpose: "Receives WooCommerce order created, updated, and fulfillment webhook events.",
+        credentialsNeeded: null,
+        notes: "Verify webhook signature/secret headers before processing.",
+        group: "trigger",
+      },
+      {
+        name: "Order & Customer Fetcher",
+        type: "HTTP Request",
+        purpose: "Pulls complete order metadata and customer context when needed.",
+        credentialsNeeded: "Store API key / consumer credentials",
+        notes: "Respect rate limits and retry transient 429/5xx responses.",
+        group: "data",
+      },
+      {
+        name: "Payload Normalizer & Dedupe",
+        type: "Code",
+        purpose: "Standardizes currency, totals, SKU mappings, and prevents duplicate syncs.",
+        credentialsNeeded: null,
+        notes: "Keeps CRM fields consistent across refunds and partial shipments.",
+        group: "logic",
+      },
+      {
+        name: "CRM & Sheet Upsert",
+        type: "Google Sheets",
+        purpose: "Updates order logs and customer tracking rows in real time.",
+        credentialsNeeded: "Google Sheets OAuth / CRM API key",
+        notes: "Match upsert keys by order ID or customer email.",
+        group: "output",
+      },
+      {
+        name: "Fulfillment Alert Dispatch",
+        type: "Webhook",
+        purpose: "Notifies operations or support channels on exceptions and high-value orders.",
+        credentialsNeeded: null,
+        notes: "Route failed syncs to a dead-letter or review queue.",
+        group: "output",
+      },
+    ],
+    howToSteps: [
+      {
+        step: 1,
+        name: "Import the 52-node JSON into n8n",
+        text: "Open n8n, select Import from File, and import woocommerce-autopilot-orders-crm-sync.json.",
+      },
+      {
+        step: 2,
+        name: "Configure store, CRM, and sheet credentials",
+        text: "Attach your WooCommerce webhook/API credentials and destination sheet or CRM keys.",
+      },
+      {
+        step: 3,
+        name: "Test with a sample order event",
+        text: "Send a test order payload and verify line items, status mapping, and deduplication.",
+      },
+      {
+        step: 4,
+        name: "Enable live sync and monitoring",
+        text: "Activate the workflow and monitor error logs during your first batch of orders.",
+      },
+    ],
+    faqs: [
+      {
+        id: "f1",
+        question: "What is the difference between Self-Setup ($79) and Done-For-You ($299)?",
+        answerMd:
+          "Self-Setup ($79) includes the 52-node JSON and setup guide. Done-For-You ($299) covers wiring credentials, field mappings, and a verified test run.",
+        answerPlain:
+          "Self-Setup ($79) includes the 52-node JSON and setup guide. Done-For-You ($299) covers wiring credentials, field mappings, and a verified test run.",
+      },
+      {
+        id: "f2",
+        question: "Does it handle refunds and status updates?",
+        answerMd:
+          "Yes—the normalization and upsert logic is structured to update statuses and prevent duplicate rows when orders change.",
+        answerPlain:
+          "Yes—the normalization and upsert logic is structured to update statuses and prevent duplicate rows when orders change.",
+      },
+    ],
+  },
+
     "viral-social-post-factory-ai": {
     subtitle: "Turn raw ideas and briefs into high-retention hooks, threads, and platform-ready social posts.",
     descriptionMd:

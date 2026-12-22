@@ -1,0 +1,2355 @@
+{
+  "name": "WooCommerce E-Commerce Automation System (Airtable + Gemini + Gmail)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# WooCommerce E-Commerce Automation System (100% free stack)\n\n**Stack:** n8n (self-hosted) + Airtable (free) + WooCommerce REST API + Google Gemini API (free tier) + Gmail.\n\n## 1. Credentials to connect\n- **Airtable Personal Access Token** (scopes: data.records:read, data.records:write, schema.bases:read)\n- **WooCommerce API** (REST consumer key/secret, read/write)\n- **Gmail OAuth2**\n- **Header Auth** for Gemini: Name = `x-goog-api-key`, Value = your free Google AI Studio key\n\n## 2. Edit ONLY the `Global Config` node\nAirtable base ID (appXXXX...), admin e-mail, store URL, AI on/off, Gemini model, delete rules.\n\n## 3. Activate the Global Error Handler\nWorkflow Settings -> **Error Workflow** -> select THIS workflow. (Module 4 then catches every unhandled failure.)\n\n## 4. Airtable tables / fields (create exactly)\n**Products:** SKU, Title, Description(long), Price(number), Stock(number), ImageURL, Status(Active/Draft/Delete), AI_Rewrite(checkbox), WooID(number), SourceHash, SyncStatus, LastSync\n**Sales Summary:** Period(primary), OrderCount, TotalSalesRevenue, TotalTaxCollected, TotalItemsSold, TotalRefunds, NetRevenue, AvgOrderValue, Currency, LastUpdated, SummaryJSON(long)\n**Executive Reports:** ReportID(primary), Period, PeriodStart, PeriodEnd, TotalOrders, TotalRevenue, TotalTax, TotalRefunds, BestSellingProduct, NewCustomers, ReturningCustomers, ExecutiveSummary(long), OrderLinks(long), GeneratedAt, EmailStatus\n**Error Logs:** Timestamp, WorkflowName, ExecutionID, NodeName, ErrorMessage(long), ExecutionURL\n\nUse plain text (or date/time) fields for all timestamps; typecast is enabled on every Airtable write.\n",
+        "height": 900,
+        "width": 820,
+        "color": 4
+      },
+      "id": "df53af4f-e6ea-5f4b-8f45-36622c90bcda",
+      "name": "README - Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1700,
+        -1000
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## MODULE 1 - Product sync (Airtable -> WooCommerce)\nHash compare -> CREATE / UPDATE / DELETE -> optional Gemini rewrite (fallback to original text) -> write back WooID, SourceHash, SyncStatus, LastSync.\nSafety: if Airtable returns 0 rows the chain stops, so nothing is ever mass-deleted.",
+        "height": 200,
+        "width": 900,
+        "color": 5
+      },
+      "id": "c52ad177-e7b3-5801-8e9a-35c84f319aa2",
+      "name": "Note - Module 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## MODULE 2 - Invoices & accounting\nAll Woo orders -> parse -> Code-node accounting (revenue, tax, items) -> upsert into 'Sales Summary' (All Time + per month).",
+        "height": 140,
+        "width": 760,
+        "color": 6
+      },
+      "id": "ea850514-fc57-5590-9bd6-f8d93edbcb2e",
+      "name": "Note - Module 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        740
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## MODULE 3 - Executive sales report\nDaily 08:00 (active) or Weekly Monday 08:00 (disabled - enable if wanted). Metrics -> HTML e-mail -> Gmail -> 'Executive Reports'.",
+        "height": 140,
+        "width": 760,
+        "color": 3
+      },
+      "id": "7803be83-7de3-5e6e-b55a-2915779cefab",
+      "name": "Note - Module 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        1340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## MODULE 4 - Global error handling\nError Trigger -> log to 'Error Logs' + instant Gmail alert (parallel branches, so one failing does not block the other).",
+        "height": 140,
+        "width": 760,
+        "color": 2
+      },
+      "id": "05ba577a-72ac-5254-9f1b-a641f0183070",
+      "name": "Note - Module 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        2200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "44f92a96-fe06-584b-9db5-b571839d38c3",
+      "name": "M1 Schedule Trigger (30 min)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1300,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ca80808d-5805-5812-aefc-ec03dcafe7e6",
+      "name": "M1 Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1300,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "7ca5bb3b-2362-5849-9290-7cbcbcad4eac",
+      "name": "M2 Schedule Trigger (6 h)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1300,
+        900
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "807bee5d-a9d5-5ccc-8472-3959e5e2c2c9",
+      "name": "M2 Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1300,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "ea0c76c2-50b1-5719-bac2-9b5cd252efcc",
+      "name": "M3 Daily Schedule 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1300,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "b4959cfc-462f-5214-8068-d66d69ee7d51",
+      "name": "M3 Weekly Schedule Mon 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1300,
+        1660
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {},
+      "id": "d2afeb07-741b-5303-98eb-59449652a22b",
+      "name": "M3 Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1300,
+        1800
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "596e3954-e07f-50de-beeb-166522a180ce",
+      "name": "M4 Error Trigger (Global)",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1300,
+        2400
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e19932ec-29e6-569d-8275-7f2473edee65",
+              "name": "module",
+              "value": "M1",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6f35c387-2f86-540e-a1f5-83d7fc2f8b56",
+      "name": "Tag M1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1050,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3a426758-5517-5b8b-bb77-be0f29417df2",
+              "name": "module",
+              "value": "M2",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "5b4fa3d1-0345-5bba-ae5f-ba6b3d171181",
+      "name": "Tag M2",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1050,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "745d8e75-d1c2-5d37-81b3-1f4e6628ca63",
+              "name": "module",
+              "value": "M3",
+              "type": "string"
+            },
+            {
+              "id": "beed1ad0-65ef-52ac-80cc-a5095faeac4f",
+              "name": "period",
+              "value": "daily",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "908cfa94-1c26-5c9d-80c2-f0975762ca94",
+      "name": "Tag M3 Daily",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1050,
+        1560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cf024508-875c-56a3-920e-099ae2b61403",
+              "name": "module",
+              "value": "M3",
+              "type": "string"
+            },
+            {
+              "id": "7c8f93d2-8189-5ef0-8212-57a8190ded1b",
+              "name": "period",
+              "value": "weekly",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "9746f5aa-0abd-5e19-ba9b-77288fca7565",
+      "name": "Tag M3 Weekly",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1050,
+        1700
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "37f2e683-64e2-52d7-8935-889447cc3bdf",
+              "name": "module",
+              "value": "M4",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c341ac3e-2dec-5e14-adec-9b3e6797d297",
+      "name": "Tag M4",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1050,
+        2400
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "85507b12-df98-52d7-acbb-8306bae5302b",
+              "name": "airtableBaseId",
+              "value": "REPLACE_WITH_YOUR_AIRTABLE_BASE_ID",
+              "type": "string"
+            },
+            {
+              "id": "95fac837-3748-5eb2-90ec-2e3714bfa858",
+              "name": "tblProducts",
+              "value": "Products",
+              "type": "string"
+            },
+            {
+              "id": "ab029163-d43a-58e8-be44-5160efbb0edc",
+              "name": "tblSalesSummary",
+              "value": "Sales Summary",
+              "type": "string"
+            },
+            {
+              "id": "1b9683bd-0e76-5c81-8a13-74e03bb045b3",
+              "name": "tblExecReports",
+              "value": "Executive Reports",
+              "type": "string"
+            },
+            {
+              "id": "3f9ef000-69e5-5cc0-b9e3-f18f7eb776b4",
+              "name": "tblErrorLogs",
+              "value": "Error Logs",
+              "type": "string"
+            },
+            {
+              "id": "5a52aa84-5977-5dd8-bce1-83367632603f",
+              "name": "adminEmail",
+              "value": "admin@example.com",
+              "type": "string"
+            },
+            {
+              "id": "103352a1-e10a-588c-8bc9-ff067446839f",
+              "name": "wooSiteUrl",
+              "value": "https://your-store.com",
+              "type": "string"
+            },
+            {
+              "id": "b6e8a4fb-a7fe-5ea3-8733-173b25eaeb8c",
+              "name": "useHpos",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "b3b074e7-db31-584f-93fe-df259991da76",
+              "name": "aiEnabled",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "c15b9af7-a553-50ba-8153-3fe906d8afe9",
+              "name": "geminiModel",
+              "value": "gemini-2.5-flash-lite",
+              "type": "string"
+            },
+            {
+              "id": "62a26693-35a0-5d2f-9fd7-2a2d0ef102ed",
+              "name": "deleteOrphans",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "64741d3c-d999-5fa8-9853-b795ba1e3386",
+              "name": "countedStatuses",
+              "value": "completed,processing",
+              "type": "string"
+            },
+            {
+              "id": "df89913c-cd30-5dc0-a42a-05a907d498bc",
+              "name": "currencySymbol",
+              "value": "$",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6a4f8351-2064-5271-87ab-f9ce677737f8",
+      "name": "Global Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -800,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6abab5c3-32aa-44fd-8789-179ef62fc369",
+                    "leftValue": "={{ $json.module }}",
+                    "rightValue": "M1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "M1 Products"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b939a2fa-bc40-41c4-98b8-7317e0713afa",
+                    "leftValue": "={{ $json.module }}",
+                    "rightValue": "M2",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "M2 Invoices"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7d80e03c-5d6d-4898-a4e0-5dc15303569f",
+                    "leftValue": "={{ $json.module }}",
+                    "rightValue": "M3",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "M3 Report"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7aae0edd-d3f4-4e37-9c0c-2b1c97c0ad9b",
+                    "leftValue": "={{ $json.module }}",
+                    "rightValue": "M4",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "M4 Errors"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bee47651-a7f4-56d1-b355-122f8c79a180",
+      "name": "Route By Module",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -560,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableTokenApi",
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.airtableBaseId }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.tblProducts }}",
+          "mode": "id"
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "cfa9e01e-1452-5447-8217-c962e930a2a2",
+      "name": "M1 Get Airtable Products",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        -200,
+        0
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "airtable-pat",
+          "name": "Airtable Personal Access Token"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise Airtable records (flattened v2 output) into a clean, hash-ready shape.\nconst toNum = (v) => (v === undefined || v === null || v === '' || isNaN(Number(v))) ? null : Number(v);\nconst out = [];\n$input.all().forEach((r, idx) => {\n  if (!r.json || !r.json.id) return;                 // ignore the empty placeholder item\n  const f = (r.json.fields && typeof r.json.fields === 'object') ? r.json.fields : r.json;\n  let img = f.ImageURL;\n  if (Array.isArray(img)) img = img.length ? (img[0].url || '') : '';\n  const price = toNum(f.Price);\n  const stock = toNum(f.Stock);\n  const n = {\n    recordId: r.json.id,\n    SKU: String(f.SKU ?? '').trim(),\n    Title: String(f.Title ?? '').trim(),\n    Description: String(f.Description ?? '').trim(),\n    Price: price === null ? '' : price,\n    Stock: stock === null ? '' : Math.trunc(stock),\n    ImageURL: String(img ?? '').trim(),\n    Status: String(f.Status ?? 'Active').trim() || 'Active',\n    AI_Rewrite: f.AI_Rewrite === true || String(f.AI_Rewrite).toLowerCase() === 'true',\n    WooID: toNum(f.WooID),\n    PrevHash: String(f.SourceHash ?? '').trim(),\n  };\n  // Everything that must trigger a WooCommerce sync when it changes:\n  n.hashSource = JSON.stringify([n.SKU, n.Title, n.Description, n.Price, n.Stock, n.ImageURL, n.Status.toLowerCase(), n.AI_Rewrite]);\n  out.push({ json: n, pairedItem: { item: idx } });\n});\nreturn out;"
+      },
+      "id": "9134b8cc-a6be-5f99-b0b8-8e08c07da5c8",
+      "name": "M1 Normalize Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "value": "={{ $json.hashSource }}",
+        "dataPropertyName": "newHash",
+        "encoding": "hex"
+      },
+      "id": "41a8dc4c-a7f0-523e-acd3-5346829af02c",
+      "name": "M1 Compute SourceHash",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "product",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "eec42233-5896-5fc3-8e92-3c08a42bdd06",
+      "name": "M1 Get Woo Products",
+      "type": "n8n-nodes-base.wooCommerce",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "wooCommerceApi": {
+          "id": "woo-api",
+          "name": "WooCommerce API"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide CREATE / UPDATE / DELETE / SKIP for every Airtable row and every orphaned Woo product.\nconst cfg = $('Global Config').first().json;\nconst truthy = (v) => v === true || String(v).toLowerCase() === 'true';\nconst aiGlobal = truthy(cfg.aiEnabled);\nconst deleteOrphans = truthy(cfg.deleteOrphans);\n\nconst rows = $('M1 Compute SourceHash').all().map(i => i.json);            // Airtable rows + newHash\nconst woo = $input.all().map(i => i.json).filter(p => p && p.id);          // WooCommerce products\n\nconst byId = new Map(woo.map(p => [String(p.id), p]));\nconst bySku = new Map();\nwoo.forEach(p => { if (p.sku) bySku.set(String(p.sku).trim().toLowerCase(), p); });\n\nconst matchedWooIds = new Set();\nconst seenSkus = new Set();\nconst out = [];\n\nfor (const r of rows) {\n  const skuKey = r.SKU.toLowerCase();\n  if (skuKey && seenSkus.has(skuKey)) continue;     // duplicate SKU in Airtable: first row wins\n  if (skuKey) seenSkus.add(skuKey);\n\n  let match = null;\n  if (r.WooID && byId.has(String(r.WooID))) match = byId.get(String(r.WooID));\n  else if (skuKey && bySku.has(skuKey)) match = bySku.get(skuKey);\n  if (match) matchedWooIds.add(String(match.id));\n\n  const isDelete = r.Status.toLowerCase() === 'delete';\n  let action = 'SKIP', reason = 'Unchanged';\n\n  if (isDelete) {\n    if (match) { action = 'DELETE'; reason = 'Status = Delete'; }\n    else reason = 'Marked Delete and not present in WooCommerce';\n  } else if (!r.SKU || !r.Title) {\n    reason = 'Invalid row: SKU and Title are required';\n  } else if (!match) {\n    action = 'CREATE';\n    reason = r.WooID ? 'WooID not found in WooCommerce' : 'New product (no WooID / SKU not found)';\n  } else if (r.PrevHash !== r.newHash || String(r.WooID ?? '') !== String(match.id)) {\n    action = 'UPDATE';\n    reason = r.PrevHash !== r.newHash ? 'SourceHash changed' : 'Linked existing Woo product by SKU';\n  }\n  if (action === 'SKIP') continue;\n\n  const useAI = aiGlobal && r.AI_Rewrite === true && (action === 'CREATE' || action === 'UPDATE');\n  const aiPrompt = useAI ? [\n    'You are a senior e-commerce copywriter. Rewrite the product title and description for a WooCommerce store.',\n    'Rules: keep every fact accurate, never invent specifications, no emojis, title max 70 characters, description 70-150 words in simple HTML (<p>, <ul>, <li>, <strong> only).',\n    'Respond with ONLY a JSON object of the form {\"title\": \"...\", \"description\": \"...\"}',\n    'SKU: ' + r.SKU,\n    'Current title: ' + r.Title,\n    'Current description: ' + (r.Description || '(none)'),\n    'Price: ' + r.Price,\n    'Public product image URL (CDN/Unsplash): ' + (r.ImageURL || '(none)')\n  ].join('\\n') : '';\n\n  out.push({ json: { ...r, action, reason, wooId: match ? match.id : null, useAI, aiPrompt } });\n}\n\n// Orphans: products that exist in WooCommerce but are no longer in Airtable\nif (deleteOrphans && rows.length > 0) {\n  for (const p of woo) {\n    if (!matchedWooIds.has(String(p.id))) {\n      out.push({ json: { action: 'DELETE', reason: 'Not present in Airtable', recordId: null,\n        SKU: p.sku || '', Title: p.name || '', WooID: p.id, wooId: p.id, newHash: '', PrevHash: '', useAI: false } });\n    }\n  }\n}\nreturn out;"
+      },
+      "id": "38921509-57f1-52fb-8875-21e650c3693c",
+      "name": "M1 Plan Sync (Create-Update-Delete)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "950fa63c-c2e6-4823-a1c2-7f491f02ed4a",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "CREATE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "8f9aa1fe-9ee8-4dc8-8d87-2ad5148f9739",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "UPDATE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "Create / Update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "43dba48c-33dd-4680-8e94-c6f20b42c897",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "DELETE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Delete"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6083741e-b6d9-5f21-a599-9b67acae88f9",
+      "name": "M1 Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d818c21e-8f68-4737-b373-2338d9a612ad",
+              "leftValue": "={{ $json.useAI }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cebcf22a-e4b9-512e-b00d-bfe09c80f080",
+      "name": "M1 AI Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1240,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $('Global Config').first().json.geminiModel + ':generateContent' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ role: 'user', parts: [{ text: $json.aiPrompt }] }], generationConfig: { temperature: 0.7, responseMimeType: 'application/json' } }) }}",
+        "options": {
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 7000
+            }
+          }
+        }
+      },
+      "id": "718c39b2-28d3-5fa1-92e9-058e0eb12937",
+      "name": "M1 Gemini Rewrite",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        -260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "gemini-key",
+          "name": "Gemini API Key (x-goog-api-key)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 15000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge Gemini output back onto its source item. ANY failure falls back to the original Airtable text.\nconst results = $input.all();\nconst out = [];\nfor (let i = 0; i < results.length; i++) {\n  const src = $('M1 AI Enabled?').itemMatching(i).json;      // explicit item matching\n  const res = results[i].json || {};\n  let finalTitle = src.Title, finalDescription = src.Description, aiStatus = 'AI_FAILED_FALLBACK_ORIGINAL';\n  try {\n    const text = (res.candidates[0].content.parts || []).map(p => p.text || '').join('');\n    const parsed = JSON.parse(text.replace(/```json|```/g, '').trim());\n    if (parsed && String(parsed.title || '').trim() && String(parsed.description || '').trim()) {\n      finalTitle = String(parsed.title).trim().slice(0, 150);\n      finalDescription = String(parsed.description).trim();\n      aiStatus = 'AI_ENHANCED';\n    }\n  } catch (e) { /* keep fallback values */ }\n  out.push({ json: { ...src, finalTitle, finalDescription, aiStatus }, pairedItem: { item: i } });\n}\nreturn out;"
+      },
+      "id": "ed645486-f5b4-5be7-b352-2cff7a88bbb7",
+      "name": "M1 Parse Gemini Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// AI branch skipped (global AI off or AI_Rewrite = FALSE): use the original Airtable text unchanged.\nreturn { json: { ...$json, finalTitle: $json.Title, finalDescription: $json.Description,\n  aiStatus: $json.AI_Rewrite ? 'AI_GLOBALLY_DISABLED' : 'AI_REWRITE_FALSE' } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "cfa5e65c-80bc-56e1-9af6-925f0cf824b3",
+      "name": "M1 AI Fallback (Original Content)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bd7f3aa0-ff6e-40b2-9513-b71883483919",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "CREATE",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "363dd9ab-71dd-53cd-8dbf-8b96c9127fe7",
+      "name": "M1 Is Create?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1960,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "product",
+        "operation": "create",
+        "name": "={{ $json.finalTitle }}",
+        "additionalFields": {
+          "sku": "={{ $json.SKU }}",
+          "regular_price": "={{ String($json.Price) }}",
+          "description": "={{ $json.finalDescription }}",
+          "manage_stock": "={{ $json.Stock !== '' && $json.Stock !== null }}",
+          "stock_quantity": "={{ $json.Stock === '' ? 0 : $json.Stock }}",
+          "status": "={{ String($json.Status).toLowerCase() === 'draft' ? 'draft' : 'publish' }}",
+          "images": {
+            "imageFields": "={{ $json.ImageURL ? [{ src: $json.ImageURL, name: $json.finalTitle, alt: $json.finalTitle }] : [] }}"
+          },
+          "type": "simple"
+        }
+      },
+      "id": "c68f43e8-88fc-547a-9d0c-8565af312024",
+      "name": "M1 Woo Create Product",
+      "type": "n8n-nodes-base.wooCommerce",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        -260
+      ],
+      "credentials": {
+        "wooCommerceApi": {
+          "id": "woo-api",
+          "name": "WooCommerce API"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "product",
+        "operation": "update",
+        "productId": "={{ $json.wooId }}",
+        "updateFields": {
+          "sku": "={{ $json.SKU }}",
+          "regular_price": "={{ String($json.Price) }}",
+          "description": "={{ $json.finalDescription }}",
+          "manage_stock": "={{ $json.Stock !== '' && $json.Stock !== null }}",
+          "stock_quantity": "={{ $json.Stock === '' ? 0 : $json.Stock }}",
+          "status": "={{ String($json.Status).toLowerCase() === 'draft' ? 'draft' : 'publish' }}",
+          "images": {
+            "imageFields": "={{ $json.ImageURL ? [{ src: $json.ImageURL, name: $json.finalTitle, alt: $json.finalTitle }] : [] }}"
+          },
+          "name": "={{ $json.finalTitle }}"
+        }
+      },
+      "id": "c425bf8b-8e96-53c1-92a9-a0d1f02ac768",
+      "name": "M1 Woo Update Product",
+      "type": "n8n-nodes-base.wooCommerce",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        -60
+      ],
+      "credentials": {
+        "wooCommerceApi": {
+          "id": "woo-api",
+          "name": "WooCommerce API"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the Airtable write-back payload for created/updated products (errors are recorded, not thrown).\nconst results = $input.all();\nconst now = new Date().toISOString();\nconst out = [];\nfor (let i = 0; i < results.length; i++) {\n  const res = results[i].json || {};\n  const src = $('M1 Is Create?').itemMatching(i).json;       // explicit item matching\n  const ok = res.id !== undefined && res.id !== null && !res.error;\n  const errText = String((res.error && res.error.message) || res.error || res.message || 'Unknown WooCommerce error').slice(0, 300);\n  out.push({ json: {\n    recordId: src.recordId,\n    WooID: ok ? Number(res.id) : (src.wooId || ''),\n    SourceHash: ok ? src.newHash : (src.PrevHash || ''),   // keep old hash on failure so the next run retries\n    SyncStatus: ok ? ((src.action === 'CREATE' ? 'Created' : 'Updated') + ' | ' + src.aiStatus) : ('Error: ' + errText),\n    LastSync: now\n  }, pairedItem: { item: i } });\n}\nreturn out;"
+      },
+      "id": "af11673b-47a0-5f22-b7dc-0b573f3a3896",
+      "name": "M1 Prepare Upsert Writeback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "product",
+        "operation": "delete",
+        "productId": "={{ $json.wooId }}"
+      },
+      "id": "1bdc5c15-9d93-5259-a4d0-068d9a2c82c3",
+      "name": "M1 Woo Delete Product",
+      "type": "n8n-nodes-base.wooCommerce",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        200
+      ],
+      "credentials": {
+        "wooCommerceApi": {
+          "id": "woo-api",
+          "name": "WooCommerce API"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Orphans (no Airtable record) need no write-back; Status=Delete rows get SyncStatus = Deleted.\nconst results = $input.all();\nconst now = new Date().toISOString();\nconst out = [];\nfor (let i = 0; i < results.length; i++) {\n  const res = results[i].json || {};\n  const src = $('M1 Route Action').itemMatching(i).json;     // explicit item matching\n  if (!src.recordId) continue;\n  const ok = res.id !== undefined && res.id !== null && !res.error;\n  const errText = String((res.error && res.error.message) || res.error || res.message || 'Unknown WooCommerce error').slice(0, 300);\n  out.push({ json: {\n    recordId: src.recordId,\n    WooID: ok ? '' : (src.wooId || ''),\n    SourceHash: ok ? src.newHash : (src.PrevHash || ''),\n    SyncStatus: ok ? 'Deleted' : ('Error: ' + errText),\n    LastSync: now\n  }, pairedItem: { item: i } });\n}\nreturn out;"
+      },
+      "id": "0dc46cb3-d83c-56e7-95bc-5f2d7eb7a865",
+      "name": "M1 Prepare Delete Writeback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableTokenApi",
+        "resource": "record",
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.airtableBaseId }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.tblProducts }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.recordId }}",
+            "WooID": "={{ $json.WooID }}",
+            "SourceHash": "={{ $json.SourceHash }}",
+            "SyncStatus": "={{ $json.SyncStatus }}",
+            "LastSync": "={{ $json.LastSync }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "WooID",
+              "displayName": "WooID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SourceHash",
+              "displayName": "SourceHash",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SyncStatus",
+              "displayName": "SyncStatus",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LastSync",
+              "displayName": "LastSync",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "978fcf26-7d78-5daa-9c10-f7fd88564a3d",
+      "name": "M1 Airtable Write Back",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        2680,
+        0
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "airtable-pat",
+          "name": "Airtable Personal Access Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "order",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "25ad629e-12d8-5114-85a5-2c6968b6ef5f",
+      "name": "M2 Get All Woo Orders",
+      "type": "n8n-nodes-base.wooCommerce",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        900
+      ],
+      "credentials": {
+        "wooCommerceApi": {
+          "id": "woo-api",
+          "name": "WooCommerce API"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read & parse every WooCommerce order into a flat invoice record.\nconst cfg = $('Global Config').first().json;\nconst site = String(cfg.wooSiteUrl || '').replace(/\\/+$/, '');\nconst hpos = cfg.useHpos === true || String(cfg.useHpos).toLowerCase() === 'true';\nconst counted = String(cfg.countedStatuses || 'completed,processing').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);\nconst num = (v) => Number(v) || 0;\nconst out = [];\n$input.all().forEach((it, idx) => {\n  const o = it.json;\n  if (!o || !o.id) return;\n  const lines = Array.isArray(o.line_items) ? o.line_items : [];\n  const refunds = Array.isArray(o.refunds) ? o.refunds : [];\n  const status = String(o.status || '').toLowerCase();\n  out.push({ json: {\n    invoiceId: o.id,\n    orderNumber: String(o.number ?? o.id),\n    status,\n    counted: counted.includes(status),\n    date: o.date_created_gmt ? o.date_created_gmt + 'Z' : o.date_created,\n    currency: o.currency || 'USD',\n    customerEmail: (o.billing && o.billing.email) || '',\n    total: num(o.total),\n    tax: num(o.total_tax),\n    qty: lines.reduce((s, l) => s + num(l.quantity), 0),\n    refunds: refunds.reduce((s, r) => s + Math.abs(num(r.total)), 0),\n    link: hpos ? `${site}/wp-admin/admin.php?page=wc-orders&action=edit&id=${o.id}`\n               : `${site}/wp-admin/post.php?post=${o.id}&action=edit`\n  }, pairedItem: { item: idx } });\n});\nif (out.length === 0) return [{ json: { _empty: true } }];\nreturn out;"
+      },
+      "id": "02df8f40-2b6c-5d5d-85df-ec13951dba8e",
+      "name": "M2 Parse Invoices",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Accounting: revenue, tax, items sold, refunds -> one summary row for \"All Time\" + one per month.\nconst inv = $input.all().map(i => i.json).filter(i => i && !i._empty);\nconst r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;\nconst sum = (arr, k) => arr.reduce((s, x) => s + (Number(x[k]) || 0), 0);\nconst now = new Date().toISOString();\nconst currency = inv.length ? inv[0].currency : 'USD';\n\nconst build = (period, list) => {\n  const sold = list.filter(i => i.counted);\n  const revenue = r2(sum(sold, 'total'));         // gross sales incl. tax\n  const tax = r2(sum(sold, 'tax'));\n  const items = sum(sold, 'qty');\n  const refunds = r2(sum(list, 'refunds'));\n  const orders = sold.length;\n  const statusBreakdown = {};\n  list.forEach(i => { statusBreakdown[i.status] = (statusBreakdown[i.status] || 0) + 1; });\n  const row = {\n    Period: period, OrderCount: orders, TotalSalesRevenue: revenue, TotalTaxCollected: tax,\n    TotalItemsSold: items, TotalRefunds: refunds, NetRevenue: r2(revenue - tax - refunds),\n    AvgOrderValue: orders ? r2(revenue / orders) : 0, Currency: currency, LastUpdated: now\n  };\n  row.SummaryJSON = JSON.stringify({ ...row, statusBreakdown });\n  return row;\n};\n\nconst byMonth = new Map();\ninv.forEach(i => {\n  const m = String(i.date || '').slice(0, 7) || 'unknown';\n  if (!byMonth.has(m)) byMonth.set(m, []);\n  byMonth.get(m).push(i);\n});\nconst rows = [build('All Time', inv)];\n[...byMonth.keys()].sort().forEach(m => rows.push(build(m, byMonth.get(m))));\nreturn rows.map(r => ({ json: r, pairedItem: { item: 0 } }));"
+      },
+      "id": "72798e66-3d1f-58a9-88a1-2adb01f2f348",
+      "name": "M2 Accounting Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableTokenApi",
+        "resource": "record",
+        "operation": "upsert",
+        "base": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.airtableBaseId }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.tblSalesSummary }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Period": "={{ $json.Period }}",
+            "OrderCount": "={{ $json.OrderCount }}",
+            "TotalSalesRevenue": "={{ $json.TotalSalesRevenue }}",
+            "TotalTaxCollected": "={{ $json.TotalTaxCollected }}",
+            "TotalItemsSold": "={{ $json.TotalItemsSold }}",
+            "TotalRefunds": "={{ $json.TotalRefunds }}",
+            "NetRevenue": "={{ $json.NetRevenue }}",
+            "AvgOrderValue": "={{ $json.AvgOrderValue }}",
+            "Currency": "={{ $json.Currency }}",
+            "LastUpdated": "={{ $json.LastUpdated }}",
+            "SummaryJSON": "={{ $json.SummaryJSON }}"
+          },
+          "matchingColumns": [
+            "Period"
+          ],
+          "schema": [
+            {
+              "id": "Period",
+              "displayName": "Period",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "OrderCount",
+              "displayName": "OrderCount",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TotalSalesRevenue",
+              "displayName": "TotalSalesRevenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TotalTaxCollected",
+              "displayName": "TotalTaxCollected",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TotalItemsSold",
+              "displayName": "TotalItemsSold",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TotalRefunds",
+              "displayName": "TotalRefunds",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "NetRevenue",
+              "displayName": "NetRevenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AvgOrderValue",
+              "displayName": "AvgOrderValue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Currency",
+              "displayName": "Currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LastUpdated",
+              "displayName": "LastUpdated",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "SummaryJSON",
+              "displayName": "SummaryJSON",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "d15c4df5-c3fa-58fb-b044-ada448686876",
+      "name": "M2 Airtable Upsert Sales Summary",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        900
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "airtable-pat",
+          "name": "Airtable Personal Access Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rolling window: last 24 h (daily) or last 7 days (weekly), ending now.\nconst src = $input.first().json;\nconst period = src.period === 'weekly' ? 'weekly' : 'daily';\nconst end = new Date();\nconst start = new Date(end.getTime() - (period === 'weekly' ? 7 : 1) * 24 * 3600 * 1000);\nreturn [{ json: { period, label: period === 'weekly' ? 'Weekly' : 'Daily', start: start.toISOString(), end: end.toISOString() } }];"
+      },
+      "id": "b5baaf7a-3e55-597c-9935-6114627df1c5",
+      "name": "M3 Compute Period Window",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "order",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "001e9720-45f2-581b-9321-622594ac43d8",
+      "name": "M3 Get All Woo Orders",
+      "type": "n8n-nodes-base.wooCommerce",
+      "typeVersion": 1,
+      "position": [
+        40,
+        1500
+      ],
+      "credentials": {
+        "wooCommerceApi": {
+          "id": "woo-api",
+          "name": "WooCommerce API"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "resource": "customer",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "0a5a8558-5d72-589a-8bcb-70e4a7fef03a",
+      "name": "M3 Get Woo Customers",
+      "type": "n8n-nodes-base.wooCommerce",
+      "typeVersion": 1,
+      "position": [
+        280,
+        1500
+      ],
+      "credentials": {
+        "wooCommerceApi": {
+          "id": "woo-api",
+          "name": "WooCommerce API"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Executive metrics for the period (orders fetched = full history, needed for new vs. returning).\nconst cfg = $('Global Config').first().json;\nconst win = $('M3 Compute Period Window').first().json;\nconst site = String(cfg.wooSiteUrl || '').replace(/\\/+$/, '');\nconst hpos = cfg.useHpos === true || String(cfg.useHpos).toLowerCase() === 'true';\nconst cur = cfg.currencySymbol || '$';\nconst counted = String(cfg.countedStatuses || 'completed,processing').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);\nconst num = (v) => Number(v) || 0;\nconst r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;\nconst fmt = (v) => cur + r2(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst start = new Date(win.start), end = new Date(win.end);\nconst dt = (o) => new Date(o.date_created_gmt ? o.date_created_gmt + 'Z' : o.date_created);\nconst inWin = (o) => { const d = dt(o); return d >= start && d < end; };\n\nconst orders = $('M3 Get All Woo Orders').all().map(i => i.json).filter(o => o && o.id);\nconst customers = $input.all().map(i => i.json).filter(c => c && c.id);\nconst key = (o) => num(o.customer_id) > 0 ? 'id:' + o.customer_id\n  : 'email:' + String((o.billing && o.billing.email) || ('guest-' + o.id)).toLowerCase();\n\nconst sold = orders.filter(o => counted.includes(String(o.status).toLowerCase()));\nconst firstOrder = new Map();\nsold.forEach(o => { const k = key(o), d = dt(o); if (!firstOrder.has(k) || d < firstOrder.get(k)) firstOrder.set(k, d); });\n\nconst periodOrders = sold.filter(inWin);\nconst periodAll = orders.filter(inWin);\n\nconst totalOrders = periodOrders.length;\nconst totalRevenue = r2(periodOrders.reduce((s, o) => s + num(o.total), 0));\nconst totalTax = r2(periodOrders.reduce((s, o) => s + num(o.total_tax), 0));\nconst totalRefunds = r2(periodAll.reduce((s, o) => s + (o.refunds || []).reduce((a, r) => a + Math.abs(num(r.total)), 0), 0));\nconst refundOrders = periodAll.filter(o => (o.refunds || []).length > 0).length;\nconst totalItems = periodOrders.reduce((s, o) => s + (o.line_items || []).reduce((a, l) => a + num(l.quantity), 0), 0);\n\nconst prod = new Map();\nperiodOrders.forEach(o => (o.line_items || []).forEach(l => {\n  const k = String(l.product_id) + ':' + l.name;\n  const p = prod.get(k) || { name: l.name, qty: 0, revenue: 0 };\n  p.qty += num(l.quantity); p.revenue += num(l.total);\n  prod.set(k, p);\n}));\nconst topProducts = [...prod.values()].sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)\n  .slice(0, 5).map(p => ({ ...p, revenue: r2(p.revenue) }));\nconst best = topProducts[0] || null;\n\nconst seen = new Set();\nlet newCustomers = 0, returningCustomers = 0;\nperiodOrders.forEach(o => {\n  const k = key(o);\n  if (seen.has(k)) return;\n  seen.add(k);\n  if (firstOrder.get(k) >= start) newCustomers++; else returningCustomers++;\n});\nconst newRegistrations = customers.filter(c => { const d = new Date(c.date_created_gmt ? c.date_created_gmt + 'Z' : c.date_created); return d >= start && d < end; }).length;\n\nconst orderLinks = periodAll.map(o => ({\n  id: o.id, number: String(o.number ?? o.id), status: String(o.status),\n  date: String(o.date_created_gmt ? o.date_created_gmt + 'Z' : o.date_created),\n  customer: ((o.billing && ((o.billing.first_name || '') + ' ' + (o.billing.last_name || '')).trim()) || (o.billing && o.billing.email) || 'Guest'),\n  total: r2(num(o.total)),\n  link: hpos ? `${site}/wp-admin/admin.php?page=wc-orders&action=edit&id=${o.id}` : `${site}/wp-admin/post.php?post=${o.id}&action=edit`\n}));\n\nconst executiveSummary =\n  `${win.label} report ${win.start.slice(0, 10)} to ${win.end.slice(0, 10)}: ${totalOrders} order(s) generating ${fmt(totalRevenue)} ` +\n  `(tax collected ${fmt(totalTax)}, refunds ${fmt(totalRefunds)} on ${refundOrders} order(s)). ${totalItems} item(s) sold. ` +\n  `Best seller: ${best ? best.name + ' (' + best.qty + ' units)' : 'n/a'}. ` +\n  `Customers: ${newCustomers} new, ${returningCustomers} returning (${newRegistrations} new account registrations).`;\n\nreturn [{ json: {\n  period: win.period, label: win.label, periodStart: win.start, periodEnd: win.end,\n  reportId: `${win.period}-${end.toISOString().slice(0, 10)}`,\n  totalOrders, totalRevenue, totalTax, totalItems, totalRefunds, refundOrders,\n  bestProduct: best ? best.name : 'N/A', bestProductQty: best ? best.qty : 0, topProducts,\n  newCustomers, returningCustomers, newRegistrations, orderLinks, executiveSummary,\n  currencySymbol: cur, generatedAt: new Date().toISOString()\n} }];"
+      },
+      "id": "f1ed9203-be48-5f84-b6e2-97800055e12d",
+      "name": "M3 Compute Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rich, e-mail-safe HTML (tables + inline CSS).\nconst m = $input.first().json;\nconst cur = m.currencySymbol || '$';\nconst esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst money = (v) => cur + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst kpi = (label, value, color) =>\n  `<td style=\"width:33%;padding:6px;\"><div style=\"background:#f6f8fb;border-radius:8px;padding:14px;text-align:center;border-top:3px solid ${color};\">` +\n  `<div style=\"font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;\">${label}</div>` +\n  `<div style=\"font-size:21px;font-weight:700;color:#111827;margin-top:4px;\">${value}</div></div></td>`;\nconst th = 'style=\"text-align:left;padding:8px;background:#111827;color:#fff;font-size:12px;\"';\nconst td = 'style=\"padding:7px 8px;border-bottom:1px solid #e5e7eb;font-size:13px;color:#111827;\"';\n\nconst MAX = 300;\nconst linkRows = m.orderLinks.slice(0, MAX).map(o =>\n  `<tr><td ${td}><a href=\"${esc(o.link)}\" style=\"color:#2563eb;text-decoration:none;\">#${esc(o.number)}</a></td>` +\n  `<td ${td}>${esc(o.date.slice(0, 10))}</td><td ${td}>${esc(o.customer)}</td><td ${td}>${esc(o.status)}</td>` +\n  `<td ${td} align=\"right\">${money(o.total)}</td></tr>`).join('');\nconst more = m.orderLinks.length > MAX ? `<p style=\"font-size:12px;color:#6b7280;\">+ ${m.orderLinks.length - MAX} more orders - full list of links is stored in Airtable (Executive Reports &rarr; OrderLinks).</p>` : '';\nconst prodRows = m.topProducts.length ? m.topProducts.map((p, i) =>\n  `<tr><td ${td}>${i + 1}</td><td ${td}>${esc(p.name)}</td><td ${td} align=\"right\">${p.qty}</td><td ${td} align=\"right\">${money(p.revenue)}</td></tr>`).join('')\n  : `<tr><td ${td} colspan=\"4\">No sales in this period.</td></tr>`;\n\nconst html = `<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#eef1f5;font-family:Segoe UI,Arial,sans-serif;\">\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\" style=\"padding:24px 8px;\">\n<table width=\"640\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:640px;background:#ffffff;border-radius:12px;overflow:hidden;\">\n<tr><td style=\"background:linear-gradient(135deg,#1e3a8a,#2563eb);padding:26px 28px;color:#fff;\">\n<div style=\"font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:.85;\">${esc(m.label)} Executive Sales Report</div>\n<div style=\"font-size:24px;font-weight:700;margin-top:4px;\">${money(m.totalRevenue)} revenue</div>\n<div style=\"font-size:12px;opacity:.85;margin-top:6px;\">${esc(m.periodStart.slice(0, 16).replace('T', ' '))} &rarr; ${esc(m.periodEnd.slice(0, 16).replace('T', ' '))} UTC</div></td></tr>\n<tr><td style=\"padding:20px 22px 4px;\"><table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr>${kpi('Total Orders', m.totalOrders, '#2563eb')}${kpi('Sales Revenue', money(m.totalRevenue), '#16a34a')}${kpi('Tax Collected', money(m.totalTax), '#f59e0b')}</tr>\n<tr>${kpi('Items Sold', m.totalItems, '#7c3aed')}${kpi('Refunds', money(m.totalRefunds), '#dc2626')}${kpi('Best Seller', esc(m.bestProduct), '#0891b2')}</tr>\n</table></td></tr>\n<tr><td style=\"padding:14px 28px;\"><div style=\"background:#f6f8fb;border-radius:8px;padding:14px;font-size:14px;color:#374151;line-height:1.5;\">${esc(m.executiveSummary)}</div></td></tr>\n<tr><td style=\"padding:6px 28px 0;\"><h3 style=\"margin:0 0 8px;font-size:15px;color:#111827;\">Customers</h3>\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>${kpi('New', m.newCustomers, '#16a34a')}${kpi('Returning', m.returningCustomers, '#2563eb')}${kpi('New Registrations', m.newRegistrations, '#7c3aed')}</tr></table></td></tr>\n<tr><td style=\"padding:14px 28px 0;\"><h3 style=\"margin:0 0 8px;font-size:15px;color:#111827;\">Top Products</h3>\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><th ${th}>#</th><th ${th}>Product</th><th ${th} align=\"right\">Units</th><th ${th} align=\"right\">Revenue</th></tr>${prodRows}</table></td></tr>\n<tr><td style=\"padding:14px 28px 6px;\"><h3 style=\"margin:0 0 8px;font-size:15px;color:#111827;\">Orders &amp; Invoices (${m.orderLinks.length})</h3>\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><th ${th}>Order</th><th ${th}>Date</th><th ${th}>Customer</th><th ${th}>Status</th><th ${th} align=\"right\">Total</th></tr>${linkRows || `<tr><td ${td} colspan=\"5\">No orders in this period.</td></tr>`}</table>${more}</td></tr>\n<tr><td style=\"padding:16px 28px 24px;font-size:11px;color:#9ca3af;\">Generated automatically by n8n &middot; ${esc(m.generatedAt)}</td></tr>\n</table></td></tr></table></body></html>`;\n\nconst subject = `${m.label} Executive Sales Report - ${m.periodEnd.slice(0, 10)} - ${money(m.totalRevenue)} / ${m.totalOrders} orders`;\nreturn [{ json: { ...m, subject, html }, pairedItem: { item: 0 } }];"
+      },
+      "id": "6f014270-84f1-53ab-9e8c-73ff3b080dc3",
+      "name": "M3 Build HTML Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Global Config').first().json.adminEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "2a731418-4955-590b-a71a-9913c5564da4",
+      "name": "M3 Send Executive Report Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1000,
+        1500
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmail-oauth",
+          "name": "Gmail OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Re-attach report metrics to each Gmail send result via explicit item matching.\nconst sent = $input.all();\nreturn sent.map((s, i) => {\n  const m = $('M3 Build HTML Email').itemMatching(i).json;\n  return { json: {\n    ReportID: m.reportId, Period: m.label, PeriodStart: m.periodStart, PeriodEnd: m.periodEnd,\n    TotalOrders: m.totalOrders, TotalRevenue: m.totalRevenue, TotalTax: m.totalTax, TotalRefunds: m.totalRefunds,\n    BestSellingProduct: m.bestProduct, NewCustomers: m.newCustomers, ReturningCustomers: m.returningCustomers,\n    ExecutiveSummary: m.executiveSummary,\n    OrderLinks: m.orderLinks.map(o => '#' + o.number + ' ' + o.link).join('\\n'),\n    GeneratedAt: m.generatedAt,\n    EmailStatus: (s.json && s.json.id) ? ('Sent (Gmail id ' + s.json.id + ')') : 'Sent'\n  }, pairedItem: { item: i } };\n});"
+      },
+      "id": "53a2e1cc-775f-5a0e-b8eb-0331b95e2af8",
+      "name": "M3 Prepare Airtable Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        1500
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableTokenApi",
+        "resource": "record",
+        "operation": "upsert",
+        "base": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.airtableBaseId }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.tblExecReports }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ReportID": "={{ $json.ReportID }}",
+            "Period": "={{ $json.Period }}",
+            "PeriodStart": "={{ $json.PeriodStart }}",
+            "PeriodEnd": "={{ $json.PeriodEnd }}",
+            "TotalOrders": "={{ $json.TotalOrders }}",
+            "TotalRevenue": "={{ $json.TotalRevenue }}",
+            "TotalTax": "={{ $json.TotalTax }}",
+            "TotalRefunds": "={{ $json.TotalRefunds }}",
+            "BestSellingProduct": "={{ $json.BestSellingProduct }}",
+            "NewCustomers": "={{ $json.NewCustomers }}",
+            "ReturningCustomers": "={{ $json.ReturningCustomers }}",
+            "ExecutiveSummary": "={{ $json.ExecutiveSummary }}",
+            "OrderLinks": "={{ $json.OrderLinks }}",
+            "GeneratedAt": "={{ $json.GeneratedAt }}",
+            "EmailStatus": "={{ $json.EmailStatus }}"
+          },
+          "matchingColumns": [
+            "ReportID"
+          ],
+          "schema": [
+            {
+              "id": "ReportID",
+              "displayName": "ReportID",
+              "required": false,
+              "defaultMatch": true,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Period",
+              "displayName": "Period",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "PeriodStart",
+              "displayName": "PeriodStart",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "PeriodEnd",
+              "displayName": "PeriodEnd",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TotalOrders",
+              "displayName": "TotalOrders",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TotalRevenue",
+              "displayName": "TotalRevenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TotalTax",
+              "displayName": "TotalTax",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "TotalRefunds",
+              "displayName": "TotalRefunds",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "BestSellingProduct",
+              "displayName": "BestSellingProduct",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "NewCustomers",
+              "displayName": "NewCustomers",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ReturningCustomers",
+              "displayName": "ReturningCustomers",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ExecutiveSummary",
+              "displayName": "ExecutiveSummary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "OrderLinks",
+              "displayName": "OrderLinks",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "GeneratedAt",
+              "displayName": "GeneratedAt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "EmailStatus",
+              "displayName": "EmailStatus",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "3906519b-0f84-58d9-99bf-521b74632c8f",
+      "name": "M3 Airtable Upsert Executive Report",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1480,
+        1500
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "airtable-pat",
+          "name": "Airtable Personal Access Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise the Error Trigger payload (execution errors AND trigger errors).\nconst e = $input.first().json;\nconst exec = e.execution || {};\nconst wf = e.workflow || {};\nconst trig = e.trigger || {};\nconst err = exec.error || trig.error || {};\nconst esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst nodeName = exec.lastNodeExecuted || (err.node && err.node.name) || 'Trigger / unknown node';\nconst message = String(err.message || err.description || 'Unknown error');\nconst url = exec.url || 'N/A (error raised by a trigger - no execution URL)';\nconst ts = new Date().toISOString();\nconst wfName = wf.name || 'Unknown workflow';\n\nconst row = (k, v) => `<tr><td style=\"padding:8px 12px;background:#f3f4f6;font-weight:600;width:150px;border-bottom:1px solid #e5e7eb;\">${k}</td><td style=\"padding:8px 12px;border-bottom:1px solid #e5e7eb;\">${v}</td></tr>`;\nconst alertHtml = `<div style=\"font-family:Segoe UI,Arial,sans-serif;max-width:640px;margin:auto;border:1px solid #fecaca;border-radius:10px;overflow:hidden;\">\n<div style=\"background:#dc2626;color:#fff;padding:16px 20px;font-size:18px;font-weight:700;\">Automation failure: ${esc(wfName)}</div>\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"font-size:14px;color:#111827;border-collapse:collapse;\">\n${row('Timestamp (UTC)', esc(ts))}${row('Workflow', esc(wfName))}${row('Failed node', esc(nodeName))}\n${row('Error message', '<code style=\"color:#b91c1c;\">' + esc(message) + '</code>')}${row('Execution ID', esc(exec.id || 'n/a'))}\n${row('Mode', esc(exec.mode || trig.mode || 'n/a'))}${row('Execution URL', exec.url ? '<a href=\"' + esc(url) + '\">' + esc(url) + '</a>' : esc(url))}\n</table></div>`;\n\nreturn [{ json: {\n  Timestamp: ts, WorkflowName: wfName, WorkflowId: wf.id || '', ExecutionID: String(exec.id || ''),\n  NodeName: nodeName, ErrorMessage: message.slice(0, 5000), ExecutionURL: url,\n  alertSubject: `ALERT: n8n workflow failed - ${wfName} @ ${nodeName}`, alertHtml\n}, pairedItem: { item: 0 } }];"
+      },
+      "id": "f590abb6-9d99-5f68-806e-a38d0e5145ae",
+      "name": "M4 Format Error Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        2400
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "airtableTokenApi",
+        "resource": "record",
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.airtableBaseId }}",
+          "mode": "id"
+        },
+        "table": {
+          "__rl": true,
+          "value": "={{ $('Global Config').first().json.tblErrorLogs }}",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $json.Timestamp }}",
+            "WorkflowName": "={{ $json.WorkflowName }}",
+            "ExecutionID": "={{ $json.ExecutionID }}",
+            "NodeName": "={{ $json.NodeName }}",
+            "ErrorMessage": "={{ $json.ErrorMessage }}",
+            "ExecutionURL": "={{ $json.ExecutionURL }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "WorkflowName",
+              "displayName": "WorkflowName",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ExecutionID",
+              "displayName": "ExecutionID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "NodeName",
+              "displayName": "NodeName",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ErrorMessage",
+              "displayName": "ErrorMessage",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "ExecutionURL",
+              "displayName": "ExecutionURL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "7ca6356b-a451-5a80-a988-b5f5e7262c3f",
+      "name": "M4 Airtable Log Error",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        40,
+        2330
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "airtable-pat",
+          "name": "Airtable Personal Access Token"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Global Config').first().json.adminEmail }}",
+        "subject": "={{ $json.alertSubject }}",
+        "emailType": "html",
+        "message": "={{ $json.alertHtml }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "15d3855d-c5e6-5c5b-9f60-281e4184b0b8",
+      "name": "M4 Send Error Alert Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        40,
+        2480
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmail-oauth",
+          "name": "Gmail OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "M1 Schedule Trigger (30 min)": {
+      "main": [
+        [
+          {
+            "node": "Tag M1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Tag M1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M2 Schedule Trigger (6 h)": {
+      "main": [
+        [
+          {
+            "node": "Tag M2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M2 Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Tag M2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Daily Schedule 08:00": {
+      "main": [
+        [
+          {
+            "node": "Tag M3 Daily",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Tag M3 Daily",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Weekly Schedule Mon 08:00": {
+      "main": [
+        [
+          {
+            "node": "Tag M3 Weekly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M4 Error Trigger (Global)": {
+      "main": [
+        [
+          {
+            "node": "Tag M4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag M1": {
+      "main": [
+        [
+          {
+            "node": "Global Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag M2": {
+      "main": [
+        [
+          {
+            "node": "Global Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag M3 Daily": {
+      "main": [
+        [
+          {
+            "node": "Global Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag M3 Weekly": {
+      "main": [
+        [
+          {
+            "node": "Global Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag M4": {
+      "main": [
+        [
+          {
+            "node": "Global Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Global Config": {
+      "main": [
+        [
+          {
+            "node": "Route By Module",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route By Module": {
+      "main": [
+        [
+          {
+            "node": "M1 Get Airtable Products",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "M2 Get All Woo Orders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "M3 Compute Period Window",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "M4 Format Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Get Airtable Products": {
+      "main": [
+        [
+          {
+            "node": "M1 Normalize Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Normalize Rows": {
+      "main": [
+        [
+          {
+            "node": "M1 Compute SourceHash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Compute SourceHash": {
+      "main": [
+        [
+          {
+            "node": "M1 Get Woo Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Get Woo Products": {
+      "main": [
+        [
+          {
+            "node": "M1 Plan Sync (Create-Update-Delete)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Plan Sync (Create-Update-Delete)": {
+      "main": [
+        [
+          {
+            "node": "M1 Route Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Route Action": {
+      "main": [
+        [
+          {
+            "node": "M1 AI Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "M1 Woo Delete Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 AI Enabled?": {
+      "main": [
+        [
+          {
+            "node": "M1 Gemini Rewrite",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "M1 AI Fallback (Original Content)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Gemini Rewrite": {
+      "main": [
+        [
+          {
+            "node": "M1 Parse Gemini Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Parse Gemini Output": {
+      "main": [
+        [
+          {
+            "node": "M1 Is Create?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 AI Fallback (Original Content)": {
+      "main": [
+        [
+          {
+            "node": "M1 Is Create?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Is Create?": {
+      "main": [
+        [
+          {
+            "node": "M1 Woo Create Product",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "M1 Woo Update Product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Woo Create Product": {
+      "main": [
+        [
+          {
+            "node": "M1 Prepare Upsert Writeback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Woo Update Product": {
+      "main": [
+        [
+          {
+            "node": "M1 Prepare Upsert Writeback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Prepare Upsert Writeback": {
+      "main": [
+        [
+          {
+            "node": "M1 Airtable Write Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Woo Delete Product": {
+      "main": [
+        [
+          {
+            "node": "M1 Prepare Delete Writeback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M1 Prepare Delete Writeback": {
+      "main": [
+        [
+          {
+            "node": "M1 Airtable Write Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M2 Get All Woo Orders": {
+      "main": [
+        [
+          {
+            "node": "M2 Parse Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M2 Parse Invoices": {
+      "main": [
+        [
+          {
+            "node": "M2 Accounting Calculation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M2 Accounting Calculation": {
+      "main": [
+        [
+          {
+            "node": "M2 Airtable Upsert Sales Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Compute Period Window": {
+      "main": [
+        [
+          {
+            "node": "M3 Get All Woo Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Get All Woo Orders": {
+      "main": [
+        [
+          {
+            "node": "M3 Get Woo Customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Get Woo Customers": {
+      "main": [
+        [
+          {
+            "node": "M3 Compute Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Compute Metrics": {
+      "main": [
+        [
+          {
+            "node": "M3 Build HTML Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Build HTML Email": {
+      "main": [
+        [
+          {
+            "node": "M3 Send Executive Report Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Send Executive Report Email": {
+      "main": [
+        [
+          {
+            "node": "M3 Prepare Airtable Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M3 Prepare Airtable Row": {
+      "main": [
+        [
+          {
+            "node": "M3 Airtable Upsert Executive Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "M4 Format Error Details": {
+      "main": [
+        [
+          {
+            "node": "M4 Airtable Log Error",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "M4 Send Error Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Dubai",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
