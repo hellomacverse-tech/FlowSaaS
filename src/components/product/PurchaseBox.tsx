@@ -12,6 +12,10 @@ type SetupTier = "self" | "dfy";
 
 const DFY_PRICE_CENTS = 29900;
 
+const CHECKOUT_PAUSED =
+  process.env.NEXT_PUBLIC_CHECKOUT_PAUSED === "true";
+
+
 interface DfyCopy {
   selfDescription: string;
   dfyDescription: string;
@@ -231,27 +235,68 @@ export function PurchaseBox({ workflow }: { workflow: WorkflowDetail }) {
 
           {error ? <p className="mt-3 text-sm font-medium text-danger">{error}</p> : null}
 
-          <Button
-            size="lg"
-            className="mt-5 w-full"
-            loading={loading === "buy"}
-            disabled={loading !== null}
-            onClick={() => startCheckout("buy")}
-          >
-            Buy Now — {formatPrice(activeAmountCents)}
-          </Button>
-          <Button
-            size="lg"
-            variant="secondary-outline"
-            className="mt-2.5 w-full"
-            loading={loading === "vip"}
-            disabled={loading !== null}
-            onClick={() => startCheckout("vip")}
-          >
-            Start VIP Trial — $29/mo
-          </Button>
-        </>
-      )}
+                    {CHECKOUT_PAUSED ? (
+
+            <div className="mt-5 rounded-xl border border-violet-200 bg-violet-50/70 p-4 text-left">
+              <p className="text-sm font-bold text-ink">
+                Instant Checkout & Self-Serve Downloads Are Opening in Waves
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
+                We're finalizing our live payment and automated delivery setup.
+                Catalog previews, architecture specs, and node breakdowns are open—direct
+                JSON downloads are temporarily paused during rollout.
+              </p>
+              <p className="mt-2.5 text-xs font-medium text-ink">
+                Want this workflow deployed for your team or need a custom/DFY setup?
+                DM us on LinkedIn or WhatsApp with the workflow name for a walkthrough
+                and priority onboarding.
+              </p>
+                            <div className="mt-3.5 flex flex-wrap gap-2">
+                <a
+                  href={`https://wa.me/971551244229?text=${encodeURIComponent(
+                    `Hi, I want to deploy "${workflow.title}" (${workflow.slug}) — interested in a walkthrough / DFY setup.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex flex-1 items-center justify-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                >
+                  WhatsApp DM
+                </a>
+                <a
+                  href="https://www.linkedin.com/in/macverse/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex flex-1 items-center justify-center rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-ink transition hover:bg-violet-50"
+                >
+                  LinkedIn DM
+                </a>
+              </div>
+
+            </div>
+          ) : (
+            <>
+              <Button
+                size="lg"
+                className="mt-5 w-full"
+                loading={loading === "buy"}
+                disabled={loading !== null}
+                onClick={() => startCheckout("buy")}
+              >
+                Buy Now — {formatPrice(activeAmountCents)}
+              </Button>
+              <Button
+                size="lg"
+                variant="secondary-outline"
+                className="mt-2.5 w-full"
+                loading={loading === "vip"}
+                disabled={loading !== null}
+                onClick={() => startCheckout("vip")}
+              >
+                Start VIP Trial — $29/mo
+              </Button>
+            </>
+          )}
+
 
       <div className="mt-6 flex flex-col gap-2 border-t border-line/70 pt-5 text-sm">
         <p className="font-semibold text-ink">What you get</p>
@@ -300,6 +345,8 @@ export function PurchaseBox({ workflow }: { workflow: WorkflowDetail }) {
         <span>14-day refund</span>
         <span>Licence key emailed instantly</span>
       </div>
+     </>
+    )}
     </Card>
   );
 }

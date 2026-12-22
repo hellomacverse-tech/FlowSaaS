@@ -12,6 +12,19 @@ const SIGNED_URL_TTL_SECONDS = 60;
 export async function GET(request: Request, { params }: { params: Promise<{ workflowId: string }> }) {
   const { workflowId } = await params;
 
+    if (process.env.DOWNLOADS_PAUSED === "true") {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "downloads-paused",
+        message:
+          "Direct downloads are temporarily paused during early-access rollout. Contact us for custom/DFY onboarding.",
+      },
+      { status: 503 }
+    );
+  }
+
+
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
