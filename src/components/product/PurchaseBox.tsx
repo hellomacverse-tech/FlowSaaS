@@ -242,7 +242,7 @@ export function PurchaseBox({ workflow }: { workflow: WorkflowDetail }) {
                 Instant Checkout & Self-Serve Downloads Are Opening in Waves
               </p>
               <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
-                We're finalizing our live payment and automated delivery setup.
+                We&apos;re finalizing our live payment and automated delivery setup.
                 Catalog previews, architecture specs, and node breakdowns are open—direct
                 JSON downloads are temporarily paused during rollout.
               </p>
