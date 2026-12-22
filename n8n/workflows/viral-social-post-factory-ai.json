@@ -1,0 +1,784 @@
+{
+  "name": "Enterprise Social Media Content Generator",
+  "nodes": [
+    {
+      "id": "sticky1",
+      "name": "Sticky - Intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "content": "## 1. INTAKE & STRATEGY\nForm submission -> validation -> strategy brief + system prompt assembly.",
+        "height": 160,
+        "width": 480,
+        "color": 4
+      }
+    },
+    {
+      "id": "sticky2",
+      "name": "Sticky - AI & QA",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        780,
+        80
+      ],
+      "parameters": {
+        "content": "## 2. AI GENERATION + QUALITY GATES\nGemini call -> parse -> schema validate -> quality check -> platform formatting -> escaped-newline cleanup.\n\n04B (Claude) is provided disabled as a drop-in swap.",
+        "height": 160,
+        "width": 1560,
+        "color": 5
+      }
+    },
+    {
+      "id": "sticky3",
+      "name": "Sticky - Approval",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2340,
+        80
+      ],
+      "parameters": {
+        "content": "## 3. HUMAN-IN-THE-LOOP APPROVAL\nBuild preview -> Telegram push with Approve/Reject buttons -> Wait node pauses execution until a button is clicked.",
+        "height": 160,
+        "width": 780,
+        "color": 3
+      }
+    },
+    {
+      "id": "sticky4",
+      "name": "Sticky - Distribution",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3380,
+        -60
+      ],
+      "parameters": {
+        "content": "## 4. MULTI-PLATFORM DISTRIBUTION\nOnly fires after human approval. Parallel branches: FB Profile (Bangla), FB Page, LinkedIn, Instagram, Sheets log. Rejection path notifies and stops.",
+        "height": 140,
+        "width": 420,
+        "color": 7
+      }
+    },
+    {
+      "id": "n01",
+      "name": "01. Content Request Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "social-content-generator-intake",
+      "parameters": {
+        "formTitle": "Social Media Content Generator",
+        "formDescription": "Submit a topic to auto-generate Bengali + English multi-platform social content.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Topic",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Target Audience",
+              "fieldType": "text",
+              "placeholder": "e.g. Small business owners in Bangladesh",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Content Goal",
+              "fieldType": "text",
+              "placeholder": "e.g. Drive newsletter signups",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Tone",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Professional"
+                  },
+                  {
+                    "option": "Friendly"
+                  },
+                  {
+                    "option": "Inspirational"
+                  },
+                  {
+                    "option": "Bold & Direct"
+                  }
+                ]
+              },
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Additional Context",
+              "fieldType": "textarea",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Instagram Image URL",
+              "fieldType": "text",
+              "placeholder": "Required by Meta for Instagram feed publishing",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n02",
+      "name": "02. Input Validator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 02. Input Validator - ensures required fields exist before proceeding\nconst item = $input.first().json;\n\nconst topic = (item.topic || item.Topic || '').toString().trim();\nconst audience = (item.target_audience || item['Target Audience'] || 'General audience').toString().trim();\nconst goal = (item.content_goal || item['Content Goal'] || 'Increase engagement and brand awareness').toString().trim();\nconst tone = (item.tone || item.Tone || 'Professional yet conversational').toString().trim();\nconst additionalContext = (item.additional_context || item['Additional Context'] || '').toString().trim();\nconst instagramImageUrl = (item.instagram_image_url || item['Instagram Image URL'] || '').toString().trim();\n\nconst errors = [];\nif (!topic) errors.push('Topic is required.');\nif (topic.length > 300) errors.push('Topic must be under 300 characters.');\n\nif (errors.length > 0) {\n  throw new Error(`Input validation failed: ${errors.join(' ')}`);\n}\n\nreturn [{\n  json: {\n    topic,\n    audience,\n    goal,\n    tone,\n    additionalContext,\n    instagramImageUrl,\n    requestedAt: new Date().toISOString()\n  }\n}];\n"
+      }
+    },
+    {
+      "id": "n03",
+      "name": "03. Content Strategy Preparation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 03. Content Strategy Preparation\nconst d = $input.first().json;\n\nconst now = new Date();\nconst dateContext = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });\n\nconst platformRules = {\n  facebook_profile: { language: 'Bengali (বাংলা)', wordRange: '150-250', tone: 'Warm, personal, authentic, first-person storytelling' },\n  facebook_page: { language: 'English', wordRange: '150-250', tone: 'Professional, brand-voice, community-focused' },\n  linkedin: { language: 'English', wordRange: '150-250', tone: 'Thought-leadership, industry-insight, professional' },\n  instagram: { language: 'English', wordRange: '150-250', tone: 'Punchy, visual-first, energetic, caption-style' }\n};\n\nconst systemPrompt = `You are an elite Senior Social Media Content Strategist and Bilingual Copywriter with 15+ years of experience creating high-converting content for global brands across Facebook, LinkedIn, and Instagram.\n\nYour task is to generate publish-ready, multi-platform social media content based on the strategy brief provided by the user. Follow these rules with zero exceptions:\n\nLANGUAGE RULES (STRICT):\n- \"facebook_profile\": Write in 100% authentic, natural Bengali script (বাংলা ভাষা). Do not use Banglish. Do not mix English sentences into the body or hook. It must read like a native Bengali speaker wrote it personally.\n- \"facebook_page\", \"linkedin\", \"instagram\": Write in professional, natural English only.\n- ALL hashtags across ALL four platforms must be in English only, even for the Bengali Facebook Profile post. Never write hashtags in Bengali script.\n\nSTRUCTURE RULES (STRICT, per platform):\nEach platform object must contain exactly these four fields: \"hook\", \"body\", \"cta\", \"hashtags\".\n- \"hook\": one short, scroll-stopping opening line that creates curiosity or emotional pull. Never a generic greeting.\n- \"body\": 3-6 short bullet points (start each bullet with the \"•\" character), each delivering one clear, valuable idea related to the topic. No walls of text.\n- \"cta\": one explicit call-to-action sentence telling the reader exactly what to do next (comment, share, message, visit link, sign up, etc.), phrased naturally in that platform's language.\n- \"hashtags\": an array of 5-8 relevant English hashtags, each starting with \"#\", no spaces inside a tag, no duplicates.\n\nWORD COUNT RULE (STRICT):\nThe combined word count of hook + body + cta for EACH platform must fall between 150 and 250 words. Do not pad with filler. Every sentence must earn its place.\n\nFORMATTING RULE (CRITICAL):\n- Use real line breaks inside string values where needed for readability within \"body\".\n- NEVER output the literal two-character sequence backslash-n as text, and NEVER double-escape a backslash before n, anywhere in any field. Encode a line break inside a JSON string exactly once, the standard valid JSON way.\n- Output ONLY the raw JSON object. No markdown code fences, no commentary, no trailing explanation.\n\nOUTPUT SCHEMA (return exactly this shape, no extra top-level keys):\n{\n  \"facebook_profile\": { \"hook\": \"\", \"body\": \"\", \"cta\": \"\", \"hashtags\": [] },\n  \"facebook_page\": { \"hook\": \"\", \"body\": \"\", \"cta\": \"\", \"hashtags\": [] },\n  \"linkedin\": { \"hook\": \"\", \"body\": \"\", \"cta\": \"\", \"hashtags\": [] },\n  \"instagram\": { \"hook\": \"\", \"body\": \"\", \"cta\": \"\", \"hashtags\": [] }\n}\n\nTONE PER PLATFORM:\n- Facebook Profile (Bengali): warm, personal, first-person, like a founder speaking directly to friends and community.\n- Facebook Page (English): professional brand voice, community-focused, still warm and approachable.\n- LinkedIn (English): thought-leadership tone, insight-driven, industry-relevant framing, minimal emojis.\n- Instagram (English): punchy, energetic, visual-first caption style, short sentences, emojis used sparingly for emphasis.\n\nBase all content strictly on the strategy brief provided. Do not invent facts, statistics, or claims not implied by the brief. If specific data is missing, speak in general, credible terms.`;\n\nconst strategyBrief = `Topic: ${d.topic}\nTarget Audience: ${d.audience}\nContent Goal: ${d.goal}\nPreferred Tone: ${d.tone}\nAdditional Context: ${d.additionalContext || 'N/A'}\nToday's Date: ${dateContext}\n\nGenerate the four-platform JSON content package now, following the system instructions exactly.`;\n\nreturn [{\n  json: {\n    ...d,\n    dateContext,\n    platformRules,\n    systemPrompt,\n    strategyBrief\n  }\n}];\n"
+      }
+    },
+    {
+      "id": "n04",
+      "name": "04. AI Content Engine (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ system_instruction: { parts: [ { text: $json.systemPrompt } ] }, contents: [ { role: 'user', parts: [ { text: $json.strategyBrief } ] } ], generationConfig: { temperature: 0.85, topP: 0.95, maxOutputTokens: 4096, responseMimeType: 'application/json' } }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1",
+          "name": "Gemini API Key (header: x-goog-api-key)"
+        }
+      }
+    },
+    {
+      "id": "n04b",
+      "name": "04B. AI Content Engine (Claude - Alternative)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        520
+      ],
+      "disabled": true,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 4096, system: $json.systemPrompt, messages: [ { role: 'user', content: $json.strategyBrief } ] }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "2",
+          "name": "Anthropic API Key (header: x-api-key)"
+        }
+      },
+      "notes": "Disabled by default. To swap providers: disable node 04, enable this node, and rewire 03 -> 04B -> 05."
+    },
+    {
+      "id": "n05",
+      "name": "05. Structured Output Parser",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 05. Structured Output Parser - extracts multi-platform JSON from the AI response\nconst response = $input.first().json;\n\nlet rawText = '';\n\nif (response.candidates && response.candidates[0] && response.candidates[0].content && response.candidates[0].content.parts) {\n  // Gemini response shape\n  rawText = response.candidates[0].content.parts.map(p => p.text || '').join('');\n} else if (response.content && Array.isArray(response.content)) {\n  // Claude response shape\n  rawText = response.content.map(c => c.text || '').join('');\n} else if (typeof response.text === 'string') {\n  rawText = response.text;\n} else {\n  throw new Error('Unrecognized AI response shape - unable to locate generated text.');\n}\n\n// Strip markdown code fences in case the model wrapped the JSON anyway\nrawText = rawText.trim().replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```$/i, '').trim();\n\nlet parsed;\ntry {\n  parsed = JSON.parse(rawText);\n} catch (err) {\n  const match = rawText.match(/\\{[\\s\\S]*\\}/);\n  if (!match) {\n    throw new Error(`Failed to parse AI output as JSON: ${err.message}`);\n  }\n  parsed = JSON.parse(match[0]);\n}\n\nreturn [{ json: { ...$('03. Content Strategy Preparation').first().json, ...parsed } }];\n"
+      }
+    },
+    {
+      "id": "n06",
+      "name": "06. JSON Validation Node",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 06. JSON Validation Node - schema & structure validator\nconst data = $input.first().json;\n\nconst requiredPlatforms = ['facebook_profile', 'facebook_page', 'linkedin', 'instagram'];\nconst requiredFields = ['hook', 'body', 'cta', 'hashtags'];\nconst errors = [];\n\nfor (const platform of requiredPlatforms) {\n  if (!data[platform]) {\n    errors.push(`Missing platform block: ${platform}`);\n    continue;\n  }\n  for (const field of requiredFields) {\n    const val = data[platform][field];\n    if (val === undefined || val === null || val === '') {\n      errors.push(`Missing \"${field}\" in ${platform}`);\n    }\n  }\n  if (data[platform].hashtags && !Array.isArray(data[platform].hashtags)) {\n    errors.push(`\"hashtags\" in ${platform} must be an array`);\n  }\n}\n\nif (errors.length > 0) {\n  throw new Error(`Schema validation failed:\\n- ${errors.join('\\n- ')}`);\n}\n\nreturn [{ json: { ...data, validation: { passed: true, checkedAt: new Date().toISOString() } } }];\n"
+      }
+    },
+    {
+      "id": "n07",
+      "name": "07. Content Quality Checker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 07. Content Quality Checker - word count, hooks, bullets, CTAs, hashtag language\nconst data = $input.first().json;\nconst platforms = ['facebook_profile', 'facebook_page', 'linkedin', 'instagram'];\nconst banglaRegex = /[\\u0980-\\u09FF]/;\nconst ctaKeywords = ['comment', 'share', 'follow', 'dm', 'message', 'visit', 'click', 'learn more', 'sign up', 'join',\n  'বুকিং', 'কমেন্ট', 'শেয়ার', 'ফলো', 'মেসেজ', 'যোগাযোগ'];\n\nconst report = {};\nlet overallPass = true;\n\nfor (const p of platforms) {\n  const block = data[p];\n  const fullText = `${block.hook} ${block.body} ${block.cta}`;\n  const wordCount = fullText.trim().split(/\\s+/).filter(Boolean).length;\n\n  const hasHook = !!(block.hook && block.hook.trim().length > 0);\n  const hasBullets = /[•\\-\\*]/.test(block.body);\n  const hasCTA = ctaKeywords.some(k => fullText.toLowerCase().includes(k.toLowerCase()));\n  const hashtagsEnglishOnly = (block.hashtags || []).every(tag => !banglaRegex.test(tag));\n  const wordCountOk = wordCount >= 130 && wordCount <= 280; // small tolerance band around 150-250\n\n  const issues = [];\n  if (!hasHook) issues.push('Missing curiosity hook');\n  if (!hasBullets) issues.push('Body missing bulleted structure');\n  if (!hasCTA) issues.push('No clear call-to-action detected');\n  if (!hashtagsEnglishOnly) issues.push('Non-English characters found in hashtags');\n  if (!wordCountOk) issues.push(`Word count out of range (${wordCount} words)`);\n\n  report[p] = { wordCount, hasHook, hasBullets, hasCTA, hashtagsEnglishOnly, wordCountOk, issues, pass: issues.length === 0 };\n  if (issues.length > 0) overallPass = false;\n}\n\nreturn [{ json: { ...data, qualityReport: report, qualityPassed: overallPass } }];\n"
+      }
+    },
+    {
+      "id": "n08",
+      "name": "08. Formatter Node",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 08. Formatter Node - platform-specific layout adaptation\nconst data = $input.first().json;\n\nfunction formatBody(bodyText) {\n  return bodyText\n    .split(/\\n+/)\n    .map(line => line.trim())\n    .filter(Boolean)\n    .join('\\n');\n}\n\nfunction assemble(block) {\n  const body = formatBody(block.body || '');\n  const hashtags = (block.hashtags || []).join(' ');\n  return [\n    (block.hook || '').trim(),\n    '',\n    body,\n    '',\n    (block.cta || '').trim(),\n    '',\n    hashtags\n  ].join('\\n');\n}\n\nconst formatted = {\n  facebook_profile: assemble(data.facebook_profile),\n  facebook_page: assemble(data.facebook_page),\n  linkedin: assemble(data.linkedin),\n  instagram: assemble(data.instagram)\n};\n\nreturn [{ json: { ...data, formatted } }];\n"
+      }
+    },
+    {
+      "id": "n09",
+      "name": "09. Text Cleaner Node",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 09. Text Cleaner Node - recursively fixes escaped line-break glitches across every key\nfunction cleanText(value) {\n  if (typeof value !== 'string') return value;\n\n  return value\n    // Collapse repeated-backslash glitches first: \\\\\\\\n, \\\\\\n  ->  \\n\n    .replace(/\\\\{2,}n/g, '\\n')\n    // Convert a literal backslash-n TEXT sequence into a real newline\n    .replace(/\\\\n/g, '\\n')\n    // Strip stray escaped carriage returns\n    .replace(/\\\\r/g, '')\n    // Collapse 3+ consecutive real newlines down to a max of 2 (paragraph spacing)\n    .replace(/\\n{3,}/g, '\\n\\n')\n    // Trim trailing/leading whitespace on every line\n    .split('\\n').map(line => line.trim()).join('\\n')\n    .trim();\n}\n\nfunction deepClean(node) {\n  if (Array.isArray(node)) {\n    return node.map(deepClean);\n  }\n  if (node && typeof node === 'object') {\n    const out = {};\n    for (const key of Object.keys(node)) {\n      out[key] = deepClean(node[key]);\n    }\n    return out;\n  }\n  return cleanText(node);\n}\n\nconst data = $input.first().json;\nconst cleaned = deepClean(data);\n\nreturn [{ json: cleaned }];\n"
+      }
+    },
+    {
+      "id": "n10a",
+      "name": "10a. Build Telegram Approval Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2340,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 10a. Build Telegram Approval Message - Markdown preview + resume-webhook approve/reject links\nconst data = $input.first().json;\n\nconst baseUrl = ($env.WEBHOOK_URL || 'https://your-n8n-domain.com/').toString();\nconst executionId = $execution.id;\nconst resumeBase = `${baseUrl.replace(/\\/$/, '')}/webhook-waiting/${executionId}`;\n\nconst approveUrl = `${resumeBase}?action=approve`;\nconst rejectUrl = `${resumeBase}?action=reject`;\n\nfunction truncate(text, max = 300) {\n  return text && text.length > max ? text.slice(0, max) + '…' : (text || '');\n}\n\nconst warnings = Object.entries(data.qualityReport || {})\n  .filter(([, r]) => !r.pass)\n  .map(([platform, r]) => `⚠️ *${platform}*: ${r.issues.join(', ')}`)\n  .join('\\n');\n\nconst message = [\n  '📢 *New Content Ready for Approval*',\n  '',\n  `*Topic:* ${data.topic}`,\n  `*Audience:* ${data.audience}`,\n  '',\n  '*🇧🇩 Facebook Profile (Bangla):*',\n  '```',\n  truncate(data.formatted.facebook_profile),\n  '```',\n  '*📘 Facebook Page (English):*',\n  '```',\n  truncate(data.formatted.facebook_page),\n  '```',\n  '*💼 LinkedIn:*',\n  '```',\n  truncate(data.formatted.linkedin),\n  '```',\n  '*📸 Instagram:*',\n  '```',\n  truncate(data.formatted.instagram),\n  '```',\n  warnings ? `\\n*Quality Warnings:*\\n${warnings}` : '✅ All quality checks passed'\n].join('\\n');\n\nreturn [{\n  json: {\n    ...data,\n    telegramMessage: message,\n    approveUrl,\n    rejectUrl\n  }\n}];\n"
+      }
+    },
+    {
+      "id": "n10b",
+      "name": "10b. Send Approval Request (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2600,
+        300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.telegramMessage }}",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "reply_markup": "={{ JSON.stringify({ inline_keyboard: [ [ { text: '✅ Approve & Publish', url: $json.approveUrl }, { text: '❌ Reject', url: $json.rejectUrl } ] ] }) }}"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "3",
+          "name": "Telegram Bot"
+        }
+      },
+      "notes": "Telegram's inline-keyboard field name/shape has drifted across n8n versions - if import shows a warning here, rebuild the keyboard via the node UI using the same approveUrl/rejectUrl fields."
+    },
+    {
+      "id": "n10c",
+      "name": "10c. Wait for Human Approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        300
+      ],
+      "webhookId": "social-content-approval-wait",
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      }
+    },
+    {
+      "id": "n11",
+      "name": "11. Check Approval Decision",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3120,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "approval-cond-1",
+              "leftValue": "={{ $json.query.action }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "Resume payload shape can vary slightly by n8n version - confirm the approve/reject query param lands at $json.query.action after a test click."
+    },
+    {
+      "id": "n12a",
+      "name": "12a. Post - Facebook Profile (Bangla)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3380,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v19.0/me/feed",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $('09. Text Cleaner Node').first().json.formatted.facebook_profile }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "4",
+          "name": "Facebook Profile Access Token (query: access_token)"
+        }
+      }
+    },
+    {
+      "id": "n12b",
+      "name": "12b. Post - Facebook Page (English)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3380,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/YOUR_PAGE_ID/feed",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $('09. Text Cleaner Node').first().json.formatted.facebook_page }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "5",
+          "name": "Facebook Page Access Token (query: access_token)"
+        }
+      }
+    },
+    {
+      "id": "n12c",
+      "name": "12c. Post - LinkedIn",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3380,
+        380
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/v2/ugcPosts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ author: 'urn:li:person:YOUR_LINKEDIN_PERSON_ID', lifecycleState: 'PUBLISHED', specificContent: { 'com.linkedin.ugc.ShareContent': { shareCommentary: { text: $('09. Text Cleaner Node').first().json.formatted.linkedin }, shareMediaCategory: 'NONE' } }, visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC' } }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "6",
+          "name": "LinkedIn Bearer Token (header: Authorization: Bearer ...)"
+        }
+      }
+    },
+    {
+      "id": "n12d1",
+      "name": "12d-1. Create IG Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3380,
+        540
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/YOUR_IG_BUSINESS_ACCOUNT_ID/media",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ caption: $('09. Text Cleaner Node').first().json.formatted.instagram, image_url: $('09. Text Cleaner Node').first().json.instagramImageUrl }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "7",
+          "name": "Instagram Access Token (query: access_token)"
+        }
+      },
+      "notes": "Instagram's Graph API requires an image_url or video for any feed post - it cannot publish text-only captions. The form's 'Instagram Image URL' field feeds this."
+    },
+    {
+      "id": "n12d2",
+      "name": "12d-2. Publish IG Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3640,
+        540
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/YOUR_IG_BUSINESS_ACCOUNT_ID/media_publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ creation_id: $json.id }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "7",
+          "name": "Instagram Access Token (query: access_token)"
+        }
+      }
+    },
+    {
+      "id": "n12e",
+      "name": "12e. Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3380,
+        700
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $now.toISO() }}",
+            "Topic": "={{ $('09. Text Cleaner Node').first().json.topic }}",
+            "Status": "Approved",
+            "Facebook Profile": "={{ $('09. Text Cleaner Node').first().json.formatted.facebook_profile }}",
+            "Facebook Page": "={{ $('09. Text Cleaner Node').first().json.formatted.facebook_page }}",
+            "LinkedIn": "={{ $('09. Text Cleaner Node').first().json.formatted.linkedin }}",
+            "Instagram": "={{ $('09. Text Cleaner Node').first().json.formatted.instagram }}"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "8",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "n13",
+      "name": "13. Notify Rejection (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3380,
+        900
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ '❌ Content for topic \"' + $('09. Text Cleaner Node').first().json.topic + '\" was rejected and was NOT published to any platform.' }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "3",
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "01. Content Request Form": {
+      "main": [
+        [
+          {
+            "node": "02. Input Validator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02. Input Validator": {
+      "main": [
+        [
+          {
+            "node": "03. Content Strategy Preparation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03. Content Strategy Preparation": {
+      "main": [
+        [
+          {
+            "node": "04. AI Content Engine (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04. AI Content Engine (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "05. Structured Output Parser",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05. Structured Output Parser": {
+      "main": [
+        [
+          {
+            "node": "06. JSON Validation Node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06. JSON Validation Node": {
+      "main": [
+        [
+          {
+            "node": "07. Content Quality Checker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07. Content Quality Checker": {
+      "main": [
+        [
+          {
+            "node": "08. Formatter Node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08. Formatter Node": {
+      "main": [
+        [
+          {
+            "node": "09. Text Cleaner Node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09. Text Cleaner Node": {
+      "main": [
+        [
+          {
+            "node": "10a. Build Telegram Approval Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10a. Build Telegram Approval Message": {
+      "main": [
+        [
+          {
+            "node": "10b. Send Approval Request (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10b. Send Approval Request (Telegram)": {
+      "main": [
+        [
+          {
+            "node": "10c. Wait for Human Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10c. Wait for Human Approval": {
+      "main": [
+        [
+          {
+            "node": "11. Check Approval Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11. Check Approval Decision": {
+      "main": [
+        [
+          {
+            "node": "12a. Post - Facebook Profile (Bangla)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "12b. Post - Facebook Page (English)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "12c. Post - LinkedIn",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "12d-1. Create IG Media Container",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "12e. Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "13. Notify Rejection (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "12d-1. Create IG Media Container": {
+      "main": [
+        [
+          {
+            "node": "12d-2. Publish IG Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

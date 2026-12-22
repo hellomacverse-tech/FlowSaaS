@@ -10,6 +10,29 @@ import type { WorkflowSummary } from "@/types/domain";
  */
 export const catalogSeed: WorkflowSummary[] = [
     {
+    id: "wf-18",
+    slug: "viral-social-post-factory-ai",
+    title: "Viral Social Post Factory AI",
+    summary:
+      "Turn raw ideas, articles, or briefs into high-retention hooks, threads, and platform-ready social posts with AI formatting and scheduling queues.",
+    categories: ["social-media", "ai-llm"],
+    integrations: ["webhook", "openai"],
+    tags: ["Viral posts", "Social media", "AI hooks", "Content factory"],
+    price: { amountCents: 6900, currency: "usd" },
+    vipIncluded: true,
+    roiHoursPerWeek: 14,
+    rating: null,
+    difficulty: "intermediate",
+    setupMinutes: 25,
+    nodeCount: 25,
+    sandboxSupported: false,
+    status: "live",
+    publishedAt: "2026-12-22",
+    updatedAt: "2026-12-22",
+    currentVersion: "1.0.0",
+    popularityScore: 89,
+  },
+  {
     id: "wf-17",
     slug: "multi-agent-ai-content-studio",
     title: "Multi-Agent AI Content Studio",

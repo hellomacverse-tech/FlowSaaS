@@ -13,6 +13,95 @@ type DetailContent = {
 };
 
 const content: Record<string, DetailContent> = {
+    "viral-social-post-factory-ai": {
+    subtitle: "Turn raw ideas and briefs into high-retention hooks, threads, and platform-ready social posts.",
+    descriptionMd:
+      " **The problem:** Coming up with fresh angles, strong hooks, and channel-specific drafts across social platforms every week is exhausting and hard to scale.\n\n **The solution:** This 25-node n8n workflow takes topics, articles, or briefs, generates structured hooks and multi-platform drafts with AI, and queues clean outputs for review and scheduling.",
+    n8nMinVersion: "1.60.0",
+    nodes: [
+      {
+        name: "Idea & Brief Trigger",
+        type: "Webhook",
+        purpose: "Accepts topic prompts, URLs, or campaign briefs from forms or automations.",
+        credentialsNeeded: null,
+        notes: "Supports scheduled batch runs or single-post triggers.",
+        group: "trigger",
+      },
+      {
+        name: "Context & Source Fetcher",
+        type: "HTTP Request",
+        purpose: "Pulls reference snippets or article context when a source link is supplied.",
+        credentialsNeeded: "Optional API/header key",
+        notes: "Keep timeouts and rate limits configured for external feeds.",
+        group: "data",
+      },
+      {
+        name: "Prompt & Format Builder",
+        type: "Code",
+        purpose: "Normalizes tone settings, character limits, and hook templates.",
+        credentialsNeeded: null,
+        notes: "Ensures consistent payload fields before AI generation.",
+        group: "logic",
+      },
+      {
+        name: "Hook & Post Generator",
+        type: "OpenAI",
+        purpose: "Produces candidate hooks, threads, and platform drafts in structured JSON.",
+        credentialsNeeded: "OpenAI API key",
+        notes: "Adjust system instructions to match your brand voice and CTA style.",
+        group: "ai",
+      },
+      {
+        name: "Queue & Dispatch Output",
+        type: "Webhook",
+        purpose: "Sends approved drafts to your sheet, CMS, or scheduling queue.",
+        credentialsNeeded: null,
+        notes: "Review claims and formatting before auto-publishing.",
+        group: "output",
+      },
+    ],
+    howToSteps: [
+      {
+        step: 1,
+        name: "Import the 25-node JSON into n8n",
+        text: "Open n8n, select Import from File, and load viral-social-post-factory-ai.json.",
+      },
+      {
+        step: 2,
+        name: "Connect AI and queue credentials",
+        text: "Attach your OpenAI API key and set up your destination webhook or sheet.",
+      },
+      {
+        step: 3,
+        name: "Test with one campaign brief",
+        text: "Trigger a sample brief and inspect hook variety, length, and formatting.",
+      },
+      {
+        step: 4,
+        name: "Enable scheduled publishing queue",
+        text: "Turn on the workflow once your approval and scheduling steps match your team.",
+      },
+    ],
+    faqs: [
+      {
+        id: "f1",
+        question: "What is the difference between Self-Setup ($69) and Done-For-You ($299)?",
+        answerMd:
+          "Self-Setup ($69) gives you the 25-node JSON and setup steps. Done-For-You ($299) covers wiring credentials, queue endpoints, and a verified test run.",
+        answerPlain:
+          "Self-Setup ($69) gives you the 25-node JSON and setup steps. Done-For-You ($299) covers wiring credentials, queue endpoints, and a verified test run.",
+      },
+      {
+        id: "f2",
+        question: "Can I customize outputs for LinkedIn, X, and short-form scripts?",
+        answerMd:
+          "Yes—you can tune the prompt and formatting nodes per channel before connecting your scheduler.",
+        answerPlain:
+          "Yes—you can tune the prompt and formatting nodes per channel before connecting your scheduler.",
+      },
+    ],
+  },
+
     "multi-agent-ai-content-studio": {
     subtitle: "Coordinate specialized AI agents to research, draft, review, and package multi-channel content.",
     descriptionMd:

@@ -117,6 +117,13 @@
     "version": "1.0.0",
     "sha256": "099fc64456cac87b7f9ec4a3604d5440f866ea759d43ee9eb6e05b459f10b1c6",
     "nodeCount": 33
+     },
+  {
+    "slug": "viral-social-post-factory-ai",
+    "file": "viral-social-post-factory-ai.json",
+    "version": "1.0.0",
+    "sha256": "d144a09ee6c0a2dbb4709dcfcdca868e3c2c22f105c2171449dc73f9c887a14d",
+    "nodeCount": 25
   }
 ]
 
