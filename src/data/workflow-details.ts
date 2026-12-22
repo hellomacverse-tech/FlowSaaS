@@ -13,6 +13,95 @@ type DetailContent = {
 };
 
 const content: Record<string, DetailContent> = {
+    "multi-agent-ai-content-studio": {
+    subtitle: "Coordinate specialized AI agents to research, draft, review, and package multi-channel content.",
+    descriptionMd:
+      " **The problem:** Moving from raw topic research to polished, channel-ready copy and QA review across multiple formats slows down content teams.\n\n **The solution:** This 33-node n8n workflow routes content briefs through specialized AI agents for research, drafting, editing, and structured delivery so your team can review and publish faster.",
+    n8nMinVersion: "1.60.0",
+    nodes: [
+      {
+        name: "Brief & Topic Trigger",
+        type: "Webhook",
+        purpose: "Receives topic briefs, target audience, and channel requirements.",
+        credentialsNeeded: null,
+        notes: "Supports on-demand or scheduled content batches.",
+        group: "trigger",
+      },
+      {
+        name: "Research & Source Collector",
+        type: "HTTP Request",
+        purpose: "Gathers reference context and structured inputs for the run.",
+        credentialsNeeded: "Optional search/API key",
+        notes: "Verify source URLs and freshness before publishing.",
+        group: "data",
+      },
+      {
+        name: "Brief Normalizer",
+        type: "Code",
+        purpose: "Validates parameters, formats constraints, and prepares agent prompts.",
+        credentialsNeeded: null,
+        notes: "Prevents malformed payloads from reaching downstream agents.",
+        group: "logic",
+      },
+      {
+        name: "Multi-Agent Writer & Critic",
+        type: "OpenAI",
+        purpose: "Drafts copy and runs a structured revision pass against tone guidelines.",
+        credentialsNeeded: "OpenAI API key",
+        notes: "Tune system prompts and temperature for your brand voice.",
+        group: "ai",
+      },
+      {
+        name: "Package & Dispatch Output",
+        type: "Webhook",
+        purpose: "Delivers the finalized content bundle to your CMS, queue, or storage.",
+        credentialsNeeded: null,
+        notes: "Keep human approval enabled until QA rules match your team.",
+        group: "output",
+      },
+    ],
+    howToSteps: [
+      {
+        step: 1,
+        name: "Import the 33-node JSON into n8n",
+        text: "Open n8n, choose Import from File, and load multi-agent-ai-content-studio.json.",
+      },
+      {
+        step: 2,
+        name: "Connect AI and webhook credentials",
+        text: "Attach your OpenAI credentials and configure any optional data-source headers.",
+      },
+      {
+        step: 3,
+        name: "Run a single-brief test",
+        text: "Send one sample topic brief and inspect the draft, critique pass, and final payload.",
+      },
+      {
+        step: 4,
+        name: "Activate your publishing queue",
+        text: "Connect your output destination and enable the workflow for team runs.",
+      },
+    ],
+    faqs: [
+      {
+        id: "f1",
+        question: "What is included in Self-Setup ($99) vs Done-For-You ($299)?",
+        answerMd:
+          "Self-Setup ($99) includes the 33-node JSON and setup guide. Done-For-You ($299) covers wiring credentials, endpoints, and a verified test run.",
+        answerPlain:
+          "Self-Setup ($99) includes the 33-node JSON and setup guide. Done-For-You ($299) covers wiring credentials, endpoints, and a verified test run.",
+      },
+      {
+        id: "f2",
+        question: "Do I still need editorial review before publishing?",
+        answerMd:
+          "Yes—treat agent outputs as structured drafts and verify facts, claims, and compliance before public release.",
+        answerPlain:
+          "Yes—treat agent outputs as structured drafts and verify facts, claims, and compliance before public release.",
+      },
+    ],
+  },
+
   "ai-customer-sentiment-churn-engine": {
     subtitle:
       "Score support tickets, reviews, and live chats for sentiment and churn risk, then trigger retention workflows automatically.",

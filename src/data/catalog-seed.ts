@@ -10,6 +10,29 @@ import type { WorkflowSummary } from "@/types/domain";
  */
 export const catalogSeed: WorkflowSummary[] = [
     {
+    id: "wf-17",
+    slug: "multi-agent-ai-content-studio",
+    title: "Multi-Agent AI Content Studio",
+    summary:
+      "Orchestrate specialized AI agents to research topics, draft multi-channel copy, review quality, and publish structured content packages automatically.",
+    categories: ["ai-llm", "social-media"],
+    integrations: ["webhook", "openai"],
+    tags: ["Multi-agent AI", "Content studio", "Copywriting", "Automation"],
+    price: { amountCents: 9900, currency: "usd" },
+    vipIncluded: true,
+    roiHoursPerWeek: 18,
+    rating: null,
+    difficulty: "advanced",
+    setupMinutes: 35,
+    nodeCount: 33,
+    sandboxSupported: false,
+    status: "live",
+    publishedAt: "2026-12-22",
+    updatedAt: "2026-12-22",
+    currentVersion: "1.0.0",
+    popularityScore: 91,
+  },
+  {
     id: "wf-16",
     slug: "ai-customer-sentiment-churn-engine",
     title: "AI Customer Sentiment & Churn Engine",

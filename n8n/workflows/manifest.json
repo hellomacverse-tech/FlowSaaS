@@ -110,6 +110,13 @@
     "version": "1.0.0",
     "sha256": "15a22a9a694d52617b19b3ac74b57882ad6c02f49e0248a1ae5302084c81422c",
     "nodeCount": 22
+    },
+  {
+    "slug": "multi-agent-ai-content-studio",
+    "file": "multi-agent-ai-content-studio.json",
+    "version": "1.0.0",
+    "sha256": "099fc64456cac87b7f9ec4a3604d5440f866ea759d43ee9eb6e05b459f10b1c6",
+    "nodeCount": 33
   }
 ]
 

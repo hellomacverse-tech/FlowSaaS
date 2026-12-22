@@ -1,0 +1,1092 @@
+{
+  "name": "MACVERSE — Multi-Agent Content Operations & Publishing System v3",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -180,
+        0
+      ],
+      "id": "81de718c-5bfc-4117-b864-1a07f32beccb",
+      "name": "01 — Manual Test Trigger"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -180,
+        180
+      ],
+      "id": "f2d0b9f4-22c2-4bbe-8597-902ccd75082e",
+      "name": "02 — Schedule Every 15 Minutes"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://REPLACE_AIRTABLE_API/v0/REPLACE_BASE/REPLACE_TABLE",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_AIRTABLE_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        60,
+        80
+      ],
+      "id": "9b4109c1-32e5-4b7a-8a97-fbdc9d6aa688",
+      "name": "03 — Get Content Queue (Airtable REST)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out=[];for(const item of $input.all()){const f=item.json.fields??item.json;const platform=String(f.Platform??f.platform??'').trim().toLowerCase();const approval=String(f.ApprovalStatus??f.approvalStatus??'').trim().toLowerCase();const status=String(f.Status??f.status??'').trim().toLowerCase();const t=f.PublishAt??f.publishAt??null;const due=!t||new Date(t).getTime()<=Date.now();if(!['approved','approve'].includes(approval)||!due||!platform|| (status&&!['queued','approved','ready','scheduled'].includes(status)))continue;const pkg={recordId:f.RecordId??f.recordId??item.json.id??'',workflow:f.Workflow??f.workflow??'',platform,contentType:String(f.ContentType??f.contentType??'').toLowerCase(),publishAt:t,headline:f.Headline??f.headline??'',body:f.Body??f.body??'',caption:f.Caption??f.caption??'',mediaURL:f.MediaURL??f.mediaURL??'',mediaURLs:f.MediaURLs??f.mediaURLs??[],firstComment:f.FirstComment??f.firstComment??'',approvalStatus:f.ApprovalStatus??f.approvalStatus??'',dryRun:f.DryRun===true||String(f.DryRun).toLowerCase()==='true'};out.push({json:{...item.json,...pkg,package:pkg}})}return out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        300,
+        80
+      ],
+      "id": "58aae38c-91cb-40f3-b74a-7665fa8eca80",
+      "name": "04 — Normalize + Select Due Content"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this content package:\n{{ JSON.stringify($json.package) }}",
+        "options": {
+          "systemMessage": "You are the MACVERSE Content Strategy Agent. Return ONLY valid JSON, no markdown. Preserve business meaning. Never invent metrics, testimonials, clients, results or facts. Return coreMessage, audience, objective, angle, hookDirection, contentType, platform."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        80
+      ],
+      "id": "a632ec2d-bcd6-4941-a478-426f48b1c6bf",
+      "name": "05 — AI Strategy Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        520,
+        300
+      ],
+      "id": "ebe4dc95-1ee3-49cb-a354-7d6539d261b1",
+      "name": "05A — Gemini Strategy Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b=$json;let p={};try{p=JSON.parse($json.output)}catch(e){p={rawOutput:$json.output}}b.strategy=p;return[{json:b}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        760,
+        80
+      ],
+      "id": "8ca59e6e-c270-48af-9526-98f32891ac26",
+      "name": "06 — Merge Strategy"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write copy using:\n{{ JSON.stringify({package:$json.package,strategy:$json.strategy}) }}",
+        "options": {
+          "systemMessage": "You are the MACVERSE Copywriter Agent. Return ONLY valid JSON, no markdown. LinkedIn=business depth; Facebook Page=English storytelling; Facebook Profile=natural Bangla; Instagram=visual concise; X=sharp compact authority. Return headline, body, caption, CTA, firstComment, hashtags array. Never invent claims."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        80
+      ],
+      "id": "56a1c966-bfd8-4168-a259-903e2858d961",
+      "name": "07 — AI Copywriter Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        980,
+        300
+      ],
+      "id": "9fa67d1b-d810-4beb-b729-07a225dcd73f",
+      "name": "07A — Gemini Copy Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b=$json;let p={};try{p=JSON.parse($json.output)}catch(e){p={rawOutput:$json.output}}b.copy=p;return[{json:b}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1220,
+        80
+      ],
+      "id": "f7fb5f9c-d4bc-4273-891e-cfcd2fd877b4",
+      "name": "08 — Merge Copy"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Adapt this asset:\n{{ JSON.stringify({package:$json.package,strategy:$json.strategy,copy:$json.copy}) }}",
+        "options": {
+          "systemMessage": "You are the MACVERSE Platform Adaptation Agent. Return ONLY valid JSON, no markdown. Adapt to requested platform and content type without changing meaning. Return platform, contentType, finalHeadline, finalBody, finalCaption, CTA, firstComment, hashtags."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        80
+      ],
+      "id": "d0497a9c-ef7e-4311-bde8-2d42947662f6",
+      "name": "09 — AI Platform Adaptation Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        300
+      ],
+      "id": "30daa5d7-f07c-484c-b553-df3a32745d0c",
+      "name": "09A — Gemini Platform Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b=$json;let p={};try{p=JSON.parse($json.output)}catch(e){p={rawOutput:$json.output}}b.platformAsset=p;return[{json:b}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        80
+      ],
+      "id": "2f6441a9-ced0-410c-9161-539fa901ddd0",
+      "name": "10 — Merge Platform Asset"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Create visual direction for:\n{{ JSON.stringify({package:$json.package,platformAsset:$json.platformAsset}) }}",
+        "options": {
+          "systemMessage": "You are the MACVERSE Visual Director Agent. Return ONLY valid JSON, no markdown. Create production-ready visual direction. Return visualConcept, imagePrompt, videoPrompt, aspectRatio, onScreenText, mediaChecklist. Premium strategic MACVERSE style."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1900,
+        80
+      ],
+      "id": "a87fb110-dfd8-4b4f-b512-81a66d77cd69",
+      "name": "11 — AI Visual Director Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        300
+      ],
+      "id": "15d93b39-4eb6-4c72-9ae4-d16386d3f058",
+      "name": "11A — Gemini Visual Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b=$json;let p={};try{p=JSON.parse($json.output)}catch(e){p={rawOutput:$json.output}}b.visual=p;return[{json:b}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2140,
+        80
+      ],
+      "id": "0ec91b7f-a603-4cb7-a95e-52fa99f3b612",
+      "name": "12 — Merge Visual Direction"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Audit this complete package:\n{{ JSON.stringify({package:$json.package,strategy:$json.strategy,copy:$json.copy,platformAsset:$json.platformAsset,visual:$json.visual}) }}",
+        "options": {
+          "systemMessage": "You are the MACVERSE QA & Brand Guardian Agent. Return ONLY valid JSON, no markdown. Audit factual safety, brand consistency, platform fit, missing fields and unsupported claims. Return approved boolean, score 0-100, issues array, fixes array, finalPackage object. Never approve invented proof."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        80
+      ],
+      "id": "aaf22116-4bef-4c08-a93e-18baa8f88215",
+      "name": "13 — AI QA & Brand Guardian Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2360,
+        300
+      ],
+      "id": "10bb26ac-d96c-4747-9501-582fe1e644f0",
+      "name": "13A — Gemini QA Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b=$json;let p={};try{p=JSON.parse($json.output)}catch(e){p={approved:false,issues:['QA output was not valid JSON']}}b.qa=p;b.approved=p.approved===true;return[{json:b}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        80
+      ],
+      "id": "5d3b0854-9c4a-4c92-ab3e-1b1217d72f07",
+      "name": "14 — Merge QA Result"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "57179ed2-f233-45ed-8440-993c6d7edebd",
+              "leftValue": "={{$json.approved}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "name": "filter.operator.true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2840,
+        80
+      ],
+      "id": "75401bb1-5813-49db-af44-9975bf63b885",
+      "name": "15 — QA Approval Gate"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "283140fc-7dcf-478c-84be-bd247759d6c3",
+                    "leftValue": "={{$json.platform}}",
+                    "rightValue": "linkedin",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "linkedin"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "be03a1cc-89f0-4926-947c-9ac6dec3e0ce",
+                    "leftValue": "={{$json.platform}}",
+                    "rightValue": "facebook_page",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "facebook_page"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "acae8be3-4024-4d35-a639-23b1d7b6bbf5",
+                    "leftValue": "={{$json.platform}}",
+                    "rightValue": "facebook_profile",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "facebook_profile"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "ae5be782-bc0a-472d-b8c8-3efa8bf82b79",
+                    "leftValue": "={{$json.platform}}",
+                    "rightValue": "instagram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "instagram"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "daa989a3-b8a9-4115-9031-912b0a09ba08",
+                    "leftValue": "={{$json.platform}}",
+                    "rightValue": "x",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "x"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unsupported"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        3080,
+        80
+      ],
+      "id": "8f3626a0-39f8-48f0-a02c-6aeaaa209d96",
+      "name": "16 — Platform Router"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_LINKEDIN_PUBLISH_ENDPOINT",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_LINKEDIN_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({recordId:$json.recordId,platform:$json.platform,contentType:$json.contentType,headline:$json.platformAsset?.finalHeadline,body:$json.platformAsset?.finalBody,caption:$json.platformAsset?.finalCaption,mediaURL:$json.package?.mediaURL,mediaURLs:$json.package?.mediaURLs,firstComment:$json.platformAsset?.firstComment}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        3320,
+        -180
+      ],
+      "id": "b6631922-07b8-42b3-a505-9ac8aa508f92",
+      "name": "17 — LinkedIn Publisher",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_FACEBOOK_PAGE_PUBLISH_ENDPOINT",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_FACEBOOK_PAGE_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({recordId:$json.recordId,platform:$json.platform,contentType:$json.contentType,headline:$json.platformAsset?.finalHeadline,body:$json.platformAsset?.finalBody,caption:$json.platformAsset?.finalCaption,mediaURL:$json.package?.mediaURL,mediaURLs:$json.package?.mediaURLs,firstComment:$json.platformAsset?.firstComment}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        3320,
+        -40
+      ],
+      "id": "c4605397-bd7b-4756-ba46-7704b759a416",
+      "name": "17 — Facebook Page Publisher",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "return[{json:{...$json,publishMode:'MANUAL_APPROVAL',queueStatus:'READY_FOR_MANUAL_POST'}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3320,
+        100
+      ],
+      "id": "9b032cac-03d6-4ab1-9d4e-051a2fce38b6",
+      "name": "17C — Facebook Profile Manual Queue"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_INSTAGRAM_PUBLISH_ENDPOINT",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_INSTAGRAM_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({recordId:$json.recordId,platform:$json.platform,contentType:$json.contentType,headline:$json.platformAsset?.finalHeadline,body:$json.platformAsset?.finalBody,caption:$json.platformAsset?.finalCaption,mediaURL:$json.package?.mediaURL,mediaURLs:$json.package?.mediaURLs,firstComment:$json.platformAsset?.firstComment}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        3320,
+        240
+      ],
+      "id": "c2c6bc1b-9f6e-4c78-82a0-e038280f4921",
+      "name": "17 — Instagram Publisher",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_X_PUBLISH_ENDPOINT",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_X_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({recordId:$json.recordId,platform:$json.platform,contentType:$json.contentType,headline:$json.platformAsset?.finalHeadline,body:$json.platformAsset?.finalBody,caption:$json.platformAsset?.finalCaption,mediaURL:$json.package?.mediaURL,mediaURLs:$json.package?.mediaURLs,firstComment:$json.platformAsset?.firstComment}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        3320,
+        380
+      ],
+      "id": "ba87f8b2-7b0d-40b2-aea0-222574eb51fa",
+      "name": "17 — X Publisher",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const j=$json;const manual=j.publishMode==='MANUAL_APPROVAL';return[{json:{...j,publishResult:manual?'MANUAL_QUEUE':(j.data??j.body??j),publishedAt:manual?null:new Date().toISOString(),executionStatus:manual?'MANUAL_PENDING':'PUBLISHED'}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3560,
+        80
+      ],
+      "id": "1682772e-8622-4b9a-ac42-da3f0639704c",
+      "name": "18 — Collect Publisher Results"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://REPLACE_AIRTABLE_API/v0/REPLACE_BASE/REPLACE_TABLE/REPLACE_RECORD_ID",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_AIRTABLE_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({fields:{Status:$json.executionStatus,PublishedAt:$json.publishedAt??null,PlatformResponse:JSON.stringify($json.publishResult),ErrorMessage:$json.qa?.issues?.join('; ')??''}}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        3800,
+        80
+      ],
+      "id": "ff54debb-a10c-49e2-8903-083453b9cb26",
+      "name": "19 — Update Content Log (Airtable REST)"
+    },
+    {
+      "parameters": {
+        "jsCode": "return[{json:{...$json,executionStatus:'QA_REJECTED',requiresHumanReview:true}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3080,
+        300
+      ],
+      "id": "f99785d6-c9d5-47bb-925f-fa2cce9fbc16",
+      "name": "20 — QA Rejected / Human Review Queue"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://REPLACE_AIRTABLE_API/v0/REPLACE_BASE/REPLACE_TABLE/REPLACE_RECORD_ID",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_AIRTABLE_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({fields:{Status:'QA_REJECTED',ErrorMessage:JSON.stringify($json.qa?.issues??[])}}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        3320,
+        300
+      ],
+      "id": "460cd010-aae7-4a9b-9d40-4659f4bcef78",
+      "name": "21 — Log QA Rejection"
+    },
+    {
+      "parameters": {
+        "jsCode": "return[{json:{...$json,executionStatus:'UNSUPPORTED_PLATFORM',requiresHumanReview:true}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3320,
+        500
+      ],
+      "id": "088df2ed-2e13-4b42-bf17-e62072bfd0be",
+      "name": "22 — Unsupported Platform / Manual Review"
+    },
+    {
+      "parameters": {
+        "content": "# MACVERSE — Multi-Agent Content Operations System v3\\n\\n**Flow:** Intake → Strategy → Copy → Platform Adaptation → Visual Direction → QA/Brand Guardian → Approval → Platform Router → Publishing → Logging\\n\\nAI agents handle reasoning/generation. Deterministic n8n nodes handle routing, approval, publishing, retries and logging.\\n\\nCredentials are intentionally NOT embedded. Replace placeholder endpoints/tokens before activation.\\nFacebook Profile remains a manual queue path."
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -220
+      ],
+      "id": "7cf89aab-2afa-4f35-813c-9e543b315390",
+      "name": "ARCHITECTURE — MACVERSE Multi-Agent Content Operations"
+    },
+    {
+      "parameters": {
+        "content": "Required fields: RecordId, Workflow, Platform, ContentType, Status, ApprovalStatus, PublishAt, Headline, Body, Caption, MediaURL, MediaURLs, FirstComment, DryRun, PlatformEnabled\\n\\nPlatforms: linkedin | facebook_page | facebook_profile | instagram | x\\nContent types: reel | image | carousel | text"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        420
+      ],
+      "id": "38dce419-c1a9-4b87-bcfe-584447f7074b",
+      "name": "SETUP — AIRTABLE QUEUE FIELDS"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "81de718c-5bfc-4117-b864-1a07f32beccb": {
+      "main": [
+        [
+          {
+            "node": "9b4109c1-32e5-4b7a-8a97-fbdc9d6aa688",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "f2d0b9f4-22c2-4bbe-8597-902ccd75082e": {
+      "main": [
+        [
+          {
+            "node": "9b4109c1-32e5-4b7a-8a97-fbdc9d6aa688",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9b4109c1-32e5-4b7a-8a97-fbdc9d6aa688": {
+      "main": [
+        [
+          {
+            "node": "58aae38c-91cb-40f3-b74a-7665fa8eca80",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "58aae38c-91cb-40f3-b74a-7665fa8eca80": {
+      "main": [
+        [
+          {
+            "node": "a632ec2d-bcd6-4941-a478-426f48b1c6bf",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "a632ec2d-bcd6-4941-a478-426f48b1c6bf": {
+      "main": [
+        [
+          {
+            "node": "8ca59e6e-c270-48af-9526-98f32891ac26",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8ca59e6e-c270-48af-9526-98f32891ac26": {
+      "main": [
+        [
+          {
+            "node": "56a1c966-bfd8-4168-a259-903e2858d961",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "56a1c966-bfd8-4168-a259-903e2858d961": {
+      "main": [
+        [
+          {
+            "node": "f7fb5f9c-d4bc-4273-891e-cfcd2fd877b4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "f7fb5f9c-d4bc-4273-891e-cfcd2fd877b4": {
+      "main": [
+        [
+          {
+            "node": "d0497a9c-ef7e-4311-bde8-2d42947662f6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "d0497a9c-ef7e-4311-bde8-2d42947662f6": {
+      "main": [
+        [
+          {
+            "node": "2f6441a9-ced0-410c-9161-539fa901ddd0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2f6441a9-ced0-410c-9161-539fa901ddd0": {
+      "main": [
+        [
+          {
+            "node": "a87fb110-dfd8-4b4f-b512-81a66d77cd69",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "a87fb110-dfd8-4b4f-b512-81a66d77cd69": {
+      "main": [
+        [
+          {
+            "node": "0ec91b7f-a603-4cb7-a95e-52fa99f3b612",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "0ec91b7f-a603-4cb7-a95e-52fa99f3b612": {
+      "main": [
+        [
+          {
+            "node": "aaf22116-4bef-4c08-a93e-18baa8f88215",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "aaf22116-4bef-4c08-a93e-18baa8f88215": {
+      "main": [
+        [
+          {
+            "node": "5d3b0854-9c4a-4c92-ab3e-1b1217d72f07",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5d3b0854-9c4a-4c92-ab3e-1b1217d72f07": {
+      "main": [
+        [
+          {
+            "node": "75401bb1-5813-49db-af44-9975bf63b885",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "75401bb1-5813-49db-af44-9975bf63b885": {
+      "main": [
+        [
+          {
+            "node": "8f3626a0-39f8-48f0-a02c-6aeaaa209d96",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "f99785d6-c9d5-47bb-925f-fa2cce9fbc16",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8f3626a0-39f8-48f0-a02c-6aeaaa209d96": {
+      "main": [
+        [
+          {
+            "node": "b6631922-07b8-42b3-a505-9ac8aa508f92",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "c4605397-bd7b-4756-ba46-7704b759a416",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "9b032cac-03d6-4ab1-9d4e-051a2fce38b6",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "c2c6bc1b-9f6e-4c78-82a0-e038280f4921",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ba87f8b2-7b0d-40b2-aea0-222574eb51fa",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "088df2ed-2e13-4b42-bf17-e62072bfd0be",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "b6631922-07b8-42b3-a505-9ac8aa508f92": {
+      "main": [
+        [
+          {
+            "node": "1682772e-8622-4b9a-ac42-da3f0639704c",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "c4605397-bd7b-4756-ba46-7704b759a416": {
+      "main": [
+        [
+          {
+            "node": "1682772e-8622-4b9a-ac42-da3f0639704c",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9b032cac-03d6-4ab1-9d4e-051a2fce38b6": {
+      "main": [
+        [
+          {
+            "node": "1682772e-8622-4b9a-ac42-da3f0639704c",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "c2c6bc1b-9f6e-4c78-82a0-e038280f4921": {
+      "main": [
+        [
+          {
+            "node": "1682772e-8622-4b9a-ac42-da3f0639704c",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ba87f8b2-7b0d-40b2-aea0-222574eb51fa": {
+      "main": [
+        [
+          {
+            "node": "1682772e-8622-4b9a-ac42-da3f0639704c",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1682772e-8622-4b9a-ac42-da3f0639704c": {
+      "main": [
+        [
+          {
+            "node": "ff54debb-a10c-49e2-8903-083453b9cb26",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "f99785d6-c9d5-47bb-925f-fa2cce9fbc16": {
+      "main": [
+        [
+          {
+            "node": "460cd010-aae7-4a9b-9d40-4659f4bcef78",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ebe4dc95-1ee3-49cb-a354-7d6539d261b1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "a632ec2d-bcd6-4941-a478-426f48b1c6bf",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9fa67d1b-d810-4beb-b729-07a225dcd73f": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "56a1c966-bfd8-4168-a259-903e2858d961",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "30daa5d7-f07c-484c-b553-df3a32745d0c": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "d0497a9c-ef7e-4311-bde8-2d42947662f6",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "15d93b39-4eb6-4c72-9ae4-d16386d3f058": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "a87fb110-dfd8-4b4f-b512-81a66d77cd69",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10bb26ac-d96c-4747-9501-582fe1e644f0": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "aaf22116-4bef-4c08-a93e-18baa8f88215",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ef529c2f-7396-404c-b36a-7e88e34d24f8",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
